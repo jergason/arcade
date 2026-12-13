@@ -2,15 +2,63 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090e19">
   <title>Camera Sneak</title>
-  <style>
-    * { margin: 0; padding: 0; }
-    body { background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; touch-action: none; }
-    canvas { display: block; touch-action: none; }
-  </style>
 </head>
 <body>
+  <main>
+    <header>
+      <h1><canvas width="318" height="42" id="logo" aria-label="Camera Sneak">Camera Sneak</canvas></h1>
+      <button id="room" title="Choose a room" aria-label="Choose a room">
+        <span id="level"></span><strong id="name"></strong>
+        <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+      </button>
+      <div id="loot" title="Optional gems">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#ffb323" d="M0 8 8 0h2l8 8-9 10Z"/><path fill="#ffeb78" d="m0 8 8-8h2l8 8Z"/><path fill="#e6791a" d="M9 17V8h9Z"/><path fill="#fffedb" d="m3 7 5-5v3L6 7Z"/></svg>
+        <span id="count">0/3</span>
+      </div>
+      <div id="clock">
+        <svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="10" r="6.5"/><path d="M9 6v4l3 2M6 1h6m2 4 2-2"/></svg>
+        <span id="time">00:00.0</span>
+      </div>
+      <button id="sound" aria-label="Mute sound" title="Mute sound (M)">
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor"><path d="M1 7h4l5-5v16l-5-5H1Z"/><g fill="none" stroke="currentColor" stroke-width="2"><path class="on" d="M13 6q4 4 0 8m3-11q6 7 0 14"/><path class="off" d="m13 7 6 6m0-6-6 6"/></g></svg>
+      </button>
+      <button id="pause" aria-label="Pause game" title="Pause (Esc)">
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor"><path class="on" d="M4 3h4v14H4zm8 0h4v14h-4z"/><path class="off" d="M5 2v16l13-8Z"/></svg>
+      </button>
+    </header>
+    <section id="screen" aria-label="Sneak past the cameras to the green exit">
+      <div id="stage"></div>
+      <div id="overlay" hidden>
+        <div id="panel" role="dialog" aria-labelledby="title">
+          <div id="kicker"></div>
+          <h2 id="title"></h2>
+          <div id="details"></div>
+          <div id="actions"></div>
+        </div>
+      </div>
+    </section>
+    <footer>
+      <div id="keys">
+        <span><kbd>WASD</kbd><kbd>↑←↓→</kbd> Move</span>
+        <span><kbd>Shift</kbd> Sneak</span>
+        <span><kbd>R</kbd> Retry</span>
+      </div>
+      <span id="best" hidden></span>
+      <div id="risk">
+        <svg viewBox="0 0 22 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 8Q11 -5 21 8Q11 21 1 8Z"/><circle cx="11" cy="8" r="3" fill="currentColor" stroke="none"/></svg>
+        <span id="status">Exposure</span>
+        <div id="meter" role="meter" aria-label="Exposure" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      </div>
+    </footer>
+    <div id="touch">
+      <div id="stick" aria-label="Drag to move"><i></i></div>
+      <button id="sneak" aria-pressed="false">Sneak</button>
+      <button id="retry">Retry</button>
+    </div>
+  </main>
   <script type="module" src="/src/camera-sneak/main.ts"></script>
 </body>
 </html>

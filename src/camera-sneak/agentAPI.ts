@@ -1,6 +1,7 @@
+import { patrol } from './run';
 import { isPointInCone, nearestConeDistance } from './vision';
-import { TILE, COLS, ROWS } from './constants';
-import type { CameraState, GuardState, TileType, VisionSource } from './types';
+import { TILE, COLS, ROWS, STEP } from './constants';
+import type { CameraState, GuardState, TileType } from './types';
 
 // --- agent input (GameScene reads these) ---
 
@@ -16,7 +17,7 @@ export const agentInput = {
 
 // --- internal refs for queries ---
 
-let visionSources: VisionSource[] = [];
+let visionSources: (CameraState | GuardState)[] = [];
 let currentGrid: TileType[][] = [];
 
 // --- public API setup ---
@@ -60,10 +61,10 @@ export const initAgentMode = (scene: {
     isTileSafe: (col: number, row: number) => {
       const cx = col * TILE + TILE / 2;
       const cy = row * TILE + TILE / 2;
-      return !visionSources.some(s => isPointInCone(cx, cy, s));
+      return (currentGrid[row]?.[col] ?? 1) !== 1 && !visionSources.some(s => isPointInCone(currentGrid, cx, cy, s));
     },
     dangerAt: (x: number, y: number) =>
-      visionSources.reduce((min, s) => Math.min(min, nearestConeDistance(x, y, s)), Infinity),
+      visionSources.reduce((min, s) => Math.min(min, nearestConeDistance(currentGrid, x, y, s)), Infinity),
     safeTiles: () => {
       const tiles: { col: number; row: number }[] = [];
       for (let r = 0; r < ROWS; r++) {
@@ -71,7 +72,7 @@ export const initAgentMode = (scene: {
           if (currentGrid[r][c] === 1) continue;
           const cx = c * TILE + TILE / 2;
           const cy = r * TILE + TILE / 2;
-          if (!visionSources.some(s => isPointInCone(cx, cy, s)))
+          if (!visionSources.some(s => isPointInCone(currentGrid, cx, cy, s)))
             tiles.push({ col: c, row: r });
         }
       }
@@ -116,7 +117,7 @@ export const initAgentMode = (scene: {
 
           const cx = nc * TILE + TILE / 2;
           const cy = nr * TILE + TILE / 2;
-          const dangerous = visionSources.some(s => isPointInCone(cx, cy, s));
+          const dangerous = visionSources.some(s => isPointInCone(currentGrid, cx, cy, s));
           if (dangerous && nkey !== end) continue;
 
           parent.set(nkey, key);
@@ -134,74 +135,23 @@ export const initAgentMode = (scene: {
     if (!s) return false;
     const dt = agentInput.fixedDt / 1000;
 
-    // check each camera's predicted angle
     for (const cam of s.cameras) {
-      const futureTime = cam.time + dt * cam.speed * ticksAhead;
-      const futureAngle = cam.baseAngle + Math.sin(futureTime) * cam.sweep;
-      const dx = px - cam.x;
-      const dy = py - cam.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > cam.range) continue;
-      const angleToPoint = Math.atan2(dy, dx) * 180 / Math.PI;
-      let diff = futureAngle - angleToPoint;
-      // normalize to [-180, 180]
-      diff = ((diff + 540) % 360) - 180;
-      if (Math.abs(diff) <= cam.halfAngle) {
-        // would be in cone — but skip LOS check for speed
-        return false;
-      }
+      const time = cam.time + dt * cam.speed * ticksAhead;
+      const currentAngle = cam.baseAngle + Math.sin(time) * cam.sweep;
+      if (isPointInCone(currentGrid, px, py, { ...cam, currentAngle })) return false;
     }
-
-    // simulate guard positions N ticks ahead
-    for (const guard of s.guards) {
-      let gx = guard.x, gy = guard.y;
-      let wpIdx = guard.waypointIndex;
-      let dir = guard.direction;
-      let pause = guard.pauseTimer;
-      const wps = guard.waypoints;
-      const spd = guard.walkSpeed;
-
-      // step the guard forward ticksAhead ticks
-      for (let t = 0; t < ticksAhead; t++) {
-        if (pause > 0) { pause -= dt; continue; }
-        if (!wps || wps.length < 2) continue;
-        const target = wps[wpIdx];
-        if (!target) continue;
-        const tx = target.col * TILE + TILE / 2;
-        const ty = target.row * TILE + TILE / 2;
-        const ddx = tx - gx, ddy = ty - gy;
-        const dd = Math.sqrt(ddx * ddx + ddy * ddy);
-        const step = spd * TILE * dt;
-        if (dd <= step) {
-          gx = tx; gy = ty;
-          pause = guard.pauseTime;
-          const next = wpIdx + dir;
-          if (next < 0 || next >= wps.length) { dir *= -1; wpIdx += dir; }
-          else wpIdx = next;
-        } else {
-          gx += (ddx / dd) * step;
-          gy += (ddy / dd) * step;
-        }
-      }
-
-      // check if point is in predicted guard cone
-      const gdx = px - gx, gdy = py - gy;
-      const gDist = Math.sqrt(gdx * gdx + gdy * gdy);
-      if (gDist > guard.range) continue;
-      // predict facing angle from movement direction
-      const futureAngle = Math.atan2(gy - guard.y, gx - guard.x) * 180 / Math.PI;
-      const guardAngle = (gx === guard.x && gy === guard.y) ? guard.angle : futureAngle;
-      const angleToPoint = Math.atan2(gdy, gdx) * 180 / Math.PI;
-      let diff = guardAngle - angleToPoint;
-      diff = ((diff + 540) % 360) - 180;
-      if (Math.abs(diff) <= guard.halfAngle) return false;
+    for (const source of visionSources) {
+      if (!('waypoints' in source)) continue;
+      let guard = source;
+      for (let i = 0; i < Math.round(ticksAhead * dt / STEP); i++) guard = patrol(guard, STEP);
+      if (isPointInCone(currentGrid, px, py, guard)) return false;
     }
 
     return true;
   };
 
   w.__configure = (opts: { stepMs?: number; stepMode?: boolean }) => {
-    if (opts.stepMs !== undefined) agentInput.fixedDt = opts.stepMs;
+    if (opts.stepMs !== undefined && Number.isFinite(opts.stepMs) && opts.stepMs > 0) agentInput.fixedDt = opts.stepMs;
     if (opts.stepMode !== undefined) agentInput.stepMode = opts.stepMode;
   };
 
@@ -218,6 +168,7 @@ export const updateAgentState = (state: {
   caught: boolean; won: boolean;
   elapsed: number; level: number;
   grid: TileType[][]; proximity: number;
+  exposure: number; seenBy: number; ghost: boolean; gems: {x: number; y: number}[];
 }) => {
   visionSources = [...state.cams, ...state.guards];
   currentGrid = state.grid;
@@ -256,6 +207,10 @@ export const updateAgentState = (state: {
     elapsed: state.elapsed,
     level: state.level,
     proximity: state.proximity,
+    exposure: state.exposure,
+    seenBy: state.seenBy,
+    ghost: state.ghost,
+    gems: state.gems,
     grid: state.grid.map(row => row.map(t => t === 1 ? 1 : 0)),
     gridSize: { cols: COLS, rows: ROWS, tileSize: TILE },
   };
@@ -293,8 +248,9 @@ const renderAscii = (): string => {
 
       const cx = c * TILE + TILE / 2;
       const cy = r * TILE + TILE / 2;
-      const inCone = visionSources.some(s => isPointInCone(cx, cy, s));
-      line += inCone ? '~' : ' ';
+      if (state.gems.some((g: {x: number; y: number}) => g.x === cx && g.y === cy)) { line += '*'; continue; }
+      const count = visionSources.filter(s => isPointInCone(currentGrid, cx, cy, s)).length;
+      line += count > 1 ? '!' : count ? '~' : ' ';
     }
     lines.push(line);
   }

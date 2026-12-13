@@ -1,91 +1,84 @@
-import Phaser from 'phaser';
-import { TILE, COLS, ROWS } from './constants';
+import { TILE } from './constants';
 import type { TileType, VisionSource, Point } from './types';
 
-const RAY_STEP = 4;
+export const radians = (angle: number) => angle * Math.PI / 180;
+export const bearing = (dx: number, dy: number) => Math.atan2(dy, dx) * 180 / Math.PI;
+const offset = (angle: number) => ((angle + 540) % 360) - 180;
+type Grid = TileType[][];
 
-let currentGrid: TileType[][] = [];
-
-export const setGrid = (grid: TileType[][]): void => {
-  currentGrid = grid;
-};
-
-export const raycast = (
-  ox: number, oy: number, angle: number, maxDist: number,
-  skipCol = -1, skipRow = -1,
-): number => {
-  const rad = Phaser.Math.DegToRad(angle);
-  const dx = Math.cos(rad);
-  const dy = Math.sin(rad);
-  let dist = 0;
-
-  while (dist < maxDist) {
-    dist += RAY_STEP;
-    const x = ox + dx * dist;
-    const y = oy + dy * dist;
-    const col = Math.floor(x / TILE);
-    const row = Math.floor(y / TILE);
-
-    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return dist;
-    if (col === skipCol && row === skipRow) continue;
-    if (currentGrid[row]?.[col] === 1) return dist;
+// Walk tile boundaries, so the first solid face stops the beam exactly.
+const raycast = (grid: Grid, origin: Point, angle: number, range: number): number => {
+  const dx = Math.cos(radians(angle));
+  const dy = Math.sin(radians(angle));
+  const stepX = Math.sign(dx);
+  const stepY = Math.sign(dy);
+  const strideX = TILE / Math.abs(dx);
+  const strideY = TILE / Math.abs(dy);
+  let col = Math.floor(origin.x / TILE);
+  let row = Math.floor(origin.y / TILE);
+  let toX = dx ? ((col + Number(dx > 0)) * TILE - origin.x) / dx : Infinity;
+  let toY = dy ? ((row + Number(dy > 0)) * TILE - origin.y) / dy : Infinity;
+  while (Math.min(toX, toY) < range) {
+    const distance = Math.min(toX, toY);
+    if (toX < toY) {
+      col += stepX;
+      toX += strideX;
+    } else {
+      row += stepY;
+      toY += strideY;
+    }
+    if ((grid[row]?.[col] ?? 1) === 1) return distance;
   }
-  return maxDist;
+  return range;
 };
 
-export const isPointInCone = (px: number, py: number, cam: VisionSource): boolean => {
+export const isPointInCone = (grid: Grid, px: number, py: number, cam: VisionSource): boolean => {
   const dx = px - cam.x;
   const dy = py - cam.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-
+  const dist = Math.hypot(dx, dy);
   if (dist > cam.range) return false;
-
-  const angleToPoint = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
-  const diff = Phaser.Math.Angle.ShortestBetween(cam.currentAngle, angleToPoint);
-
-  if (Math.abs(diff) > cam.halfAngle) return false;
-
-  const losRange = raycast(cam.x, cam.y, angleToPoint, cam.range, cam.wallCol, cam.wallRow);
-  return dist <= losRange;
+  const angle = bearing(dx, dy);
+  return Math.abs(offset(angle - cam.currentAngle)) <= cam.halfAngle &&
+    raycast(grid, cam, angle, dist) >= dist;
 };
 
-export const buildConePolygon = (cam: VisionSource, numRays = 30): Point[] => {
-  const startAngle = cam.currentAngle - cam.halfAngle;
-  const endAngle = cam.currentAngle + cam.halfAngle;
-  const step = (endAngle - startAngle) / numRays;
+// Sample both sides of every silhouette corner. Even a very thin sliver of
+// shadow then has the same edge on screen and in the simulation.
+export const wallCorners = (grid: Grid): Point[] => grid.flatMap((line, r) =>
+  line.flatMap((_, c) => {
+    if (!r || !c) return [];
+    const cells = [line[c], line[c - 1], grid[r - 1][c], grid[r - 1][c - 1]];
+    const walls = cells.filter(tile => tile === 1).length;
+    return walls % 2 || (walls === 2 && cells[0] === cells[3]) ? [{ x: c * TILE, y: r * TILE }] : [];
+  })
+);
 
-  const points: Point[] = [{ x: cam.x, y: cam.y }];
-
-  for (let i = 0; i <= numRays; i++) {
-    const angle = startAngle + step * i;
-    const dist = raycast(cam.x, cam.y, angle, cam.range, cam.wallCol, cam.wallRow);
-    const rad = Phaser.Math.DegToRad(angle);
-    points.push({
-      x: cam.x + Math.cos(rad) * dist,
-      y: cam.y + Math.sin(rad) * dist,
-    });
+export const buildConePolygon = (grid: Grid, cam: VisionSource, corners: Point[]): Point[] => {
+  const angles = Array.from({ length: 33 }, (_, i) => cam.halfAngle * (i / 16 - 1));
+  for (const point of corners) {
+    const dx = point.x - cam.x;
+    const dy = point.y - cam.y;
+    if (dx * dx + dy * dy > cam.range * cam.range) continue;
+    const delta = offset(bearing(dx, dy) - cam.currentAngle);
+    if (Math.abs(delta) < cam.halfAngle) {
+      angles.push(Math.max(-cam.halfAngle, delta - 0.001), Math.min(cam.halfAngle, delta + 0.001));
+    }
   }
-
-  return points;
+  return angles.sort((a, b) => a - b).map(delta => {
+    const angle = cam.currentAngle + delta;
+    const dist = raycast(grid, cam, angle, cam.range);
+    return { x: cam.x + Math.cos(radians(angle)) * dist, y: cam.y + Math.sin(radians(angle)) * dist };
+  });
 };
 
-export const nearestConeDistance = (px: number, py: number, cam: VisionSource): number => {
+export const nearestConeDistance = (grid: Grid, px: number, py: number, cam: VisionSource): number => {
   const dx = px - cam.x;
   const dy = py - cam.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-
-  if (dist > cam.range * 1.5) return dist;
-
-  const angleToPoint = Phaser.Math.RadToDeg(Math.atan2(dy, dx));
-  const diff = Math.abs(Phaser.Math.Angle.ShortestBetween(cam.currentAngle, angleToPoint));
-
-  if (diff <= cam.halfAngle && dist <= cam.range) {
-    return 0;
-  }
-
-  const angularGap = Math.max(0, diff - cam.halfAngle);
-  const angularDist = Phaser.Math.DegToRad(angularGap) * Math.min(dist, cam.range);
-  const radialGap = Math.max(0, dist - cam.range);
-
-  return Math.sqrt(angularDist * angularDist + radialGap * radialGap);
+  const dist = Math.hypot(dx, dy);
+  const delta = offset(bearing(dx, dy) - cam.currentAngle);
+  const angle = Math.max(-cam.halfAngle, Math.min(cam.halfAngle, delta));
+  const gap = radians(delta - angle);
+  const range = raycast(grid, cam, cam.currentAngle + angle, cam.range);
+  const projection = Math.max(0, Math.min(range, dist * Math.cos(gap)));
+  return Math.hypot(dist * Math.sin(gap), dist * Math.cos(gap) - projection);
 };

@@ -1,37 +1,35 @@
 # Camera Sneak
 
-metal gear solid-style stealth game built with phaser 3 + typescript.
+A single-screen stealth game built with Phaser 3 and TypeScript. Run `pnpm dev` and visit `/camera-sneak/`. Run `pnpm test src/camera-sneak` to check the simulation and replay every campaign room.
 
-## architecture
+## Play
 
-- `main.ts` — phaser game bootstrap
-- `GameScene.ts` — main scene: player movement, camera/guard AI ticking, alert system, level progression, HUD, death sequence
-- `vision.ts` — raycasted vision cones. `raycast()` steps along a ray checking wall collisions. `isPointInCone()` / `buildConePolygon()` used for detection and rendering. operates on a grid set via `setGrid()`
-- `procgen.ts` — procedural level generation with seeded RNG (`mulberry32`). generates grid, cameras, and guard patrols. uses flood fill to guarantee connectivity between player start and exit
-- `agentAPI.ts` — AI playtesting API activated via `?agent` query param. exposes `window.agent` with `step()`, `getState()`, `observe()` for programmatic control. reads/writes `agentInput` which GameScene consumes
-- `constants.ts` — tile size (32), grid dimensions (25x19), cone range/angle, player/sneak speeds
-- `types.ts` — shared types: `TileType` (0=floor, 1=wall, 2=start, 3=exit), `CameraDef`/`CameraState`, `GuardDef`/`GuardState`, `VisionSource`, `Point`
+Reach the green gate. One beam takes about two thirds of a second to catch a running player. Striped overlaps fill exposure three times as fast. Break line of sight to recover. Sneaking shortens the visible camera range and silences footsteps near guards. The dashed outlines show where cameras can see a standing player.
 
-## key design decisions
+The clock and patrols start with the first move. A ghost clear requires zero sightings. A perfect clear also requires all three gems. Select the room name to revisit unlocked rooms or start Remix. Race best replays a translucent copy of your fastest clear.
 
-- vision uses grid-based raycasting (step size 4px) — walls block line of sight
-- cameras are wall-mounted (have `wallCol`/`wallRow` for their mount point, skipped during own raycast)
-- guards walk waypoint paths, pause at each waypoint, and snap toward noise (running player)
-- procgen is seeded — same seed = same level layout. flood fill validates solvability
-- agent API uses step mode with configurable fixed dt for deterministic replays
+- WASD or arrows move. Hold Shift to sneak. Touch uses the stick and a sneak toggle.
+- R retries the same pattern. N advances after a win. Enter or Space activates the main result action.
+- Esc or P pauses. M toggles sound.
 
-## mechanics
+## Code
 
-- cameras sweep back and forth with raycasted line-of-sight blocked by walls
-- running near cameras/guards creates noise that attracts them; sneaking is silent
-- alert bar fills when spotted — full bar = instant death with dramatic camera-snap
-- patrol guards walk corridors between waypoints and spot the player
-- proximity warning: screen edges glow red near vision cones
-- footstep trail visible when running, invisible when sneaking
-- speedrun timer tracks escape time
+- `procgen.ts` contains the six campaign maps. Each mount occupies a solid tile and its phase is specified in reading order. Remix uses a seed and room number to select a map, mirror it vertically and vary sweep periods and phases.
+- `run.ts` advances a run with fixed 120 Hz ticks. `vision.ts` walks exact tile boundaries for sight and samples silhouette corners for rendering.
+- `GameScene.ts` drives the simulation, input, pause and retry flow. `render.ts` draws to a Phaser canvas texture. `scenery.ts` caches the room background. `art.ts` has the pixel drawing helpers.
+- `ui.ts`, `game.css` and `camera-sneak/index.html` handle the HUD and menus. `sound.ts` synthesizes cues with Web Audio.
+- `records.ts` keeps session records and tries to persist them in local storage. The fastest line is sampled at 10 Hz for up to three minutes. Longer clears still record the time and achievements.
+- `__tests__/run.test.ts` includes timed inputs for a perfect route in every room. Recheck these if changing geometry, movement or timings.
 
-## controls
+## Browser playtests
 
-- WASD / arrows: move
-- SHIFT: sneak (slower, silent)
-- R: restart after win/loss
+Open `/camera-sneak/?agent` and wait for `window.__agentReady`. The board starts drawn and frozen. In the browser console, for example, run
+
+```js
+window.__gameActions.move(1, 0)
+await window.__step(2) // two 100 ms steps
+window.__gameActions.stop()
+console.log(window.__ascii(), window.__gameState)
+```
+
+`window.__gameActions` also provides `sneak(boolean)`, `restart()` and `nextLevel()`. Use `window.__configure({ stepMs: 200 })` to change step size. `window.__query` reports current visibility. `window.__predictSafe(x, y, ticksAhead)` projects continuing sweeps and patrols assuming no new noise or change in stance. Agent mode does not save records.

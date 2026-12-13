@@ -1,19 +1,16 @@
 import Phaser from 'phaser';
 import { WIDTH, HEIGHT } from './constants';
 import { GameScene } from './GameScene';
+import './game.css';
 
-const config: Phaser.Types.Core.GameConfig = {
-  type: Phaser.AUTO,
+new Phaser.Game({
+  type: Phaser.CANVAS,
+  parent: 'stage',
   width: WIDTH,
   height: HEIGHT,
-  backgroundColor: '#111111',
+  backgroundColor: '#111d30',
   scene: [GameScene],
-  input: { activePointers: 3 },
-  physics: { default: 'arcade' },
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-};
-
-new Phaser.Game(config);
+  audio: { noAudio: true },
+  input: { keyboard: false, mouse: false, touch: false },
+  scale: { mode: Phaser.Scale.NONE },
+});
