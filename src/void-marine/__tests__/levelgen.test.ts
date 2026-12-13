@@ -56,10 +56,10 @@ describe('generateLevel', () => {
     });
   });
 
-  it('enemy types are grunt or shooter', () => {
+  it('enemy types are grunt, shooter or drone', () => {
     [level0, level1, level2].forEach((l) => {
       l.enemies.forEach((e) => {
-        expect(['grunt', 'shooter']).toContain(e.type);
+        expect(['grunt', 'shooter', 'drone']).toContain(e.type);
       });
     });
   });
@@ -90,17 +90,28 @@ describe('generateLevel', () => {
     expect(data2.powerups.length).toBe(0);
   });
 
-  it('generates different layouts on successive calls (randomized)', () => {
-    const a = generateLevel(0, false);
-    const b = generateLevel(0, false);
-    // with randomization, platform positions should differ
-    // (extremely unlikely to be identical)
-    const aPlatforms = a.tiles.filter((t) => t.type === 'platform').map((t) => `${t.x},${t.y}`);
-    const bPlatforms = b.tiles.filter((t) => t.type === 'platform').map((t) => `${t.x},${t.y}`);
-    // at least some difference in platforms or enemies
-    const same = aPlatforms.join('|') === bPlatforms.join('|') && a.enemies.length === b.enemies.length;
-    // this could theoretically fail with astronomically low probability
-    expect(same).toBe(false);
+  it('varies the route with the random source and reproduces a seeded run', () => {
+    const regular = generateLevel(0, false, () => 0);
+    const alternate = generateLevel(0, false, () => 0.99);
+    expect(regular.tiles).not.toEqual(alternate.tiles);
+    expect(regular).toEqual(generateLevel(0, false, () => 0));
+  });
+
+  it('keeps checkpoint beacons and patrols on solid footing', () => {
+    for (const choice of [0, 0.35, 0.7, 0.99]) {
+      LEVELS.forEach((_, index) => {
+        const data = generateLevel(index, false, () => choice);
+        const solid = new Set(data.tiles.map((t) => t.x + ',' + t.y));
+        for (const x of data.checkpoints) {
+          expect(solid.has(Math.floor(x / TILE) + ',12')).toBe(true);
+        }
+        for (const e of data.enemies.filter((e) => e.type !== 'drone')) {
+          for (const x of [e.x - e.patrol, e.x, e.x + e.patrol]) {
+            expect(solid.has(Math.floor(x / TILE) + ',' + (e.y + 15) / TILE)).toBe(true);
+          }
+        }
+      });
+    }
   });
 
   it('arena has 25 tiles of ground', () => {

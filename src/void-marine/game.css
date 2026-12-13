@@ -1,0 +1,295 @@
+:root {
+  color-scheme: dark;
+  --ink: #090915;
+  --page: radial-gradient(ellipse at 50% 48%, #1c1937, #0c0c1b 67%, var(--ink));
+  --chrome: 142px;
+  --width: min(1120px, 93vw, (100dvh - var(--chrome)) * 16 / 9);
+  font:
+    15px ui-monospace,
+    'SFMono-Regular',
+    Consolas,
+    'Liberation Mono',
+    monospace;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden],
+#mute,
+#play,
+[aria-pressed='true'] :is(#waves, #bars) {
+  display: none;
+}
+[aria-pressed='true'] :is(#mute, #play) {
+  display: block;
+}
+body {
+  background: var(--page);
+  margin: 0;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  color: #c4c2e1;
+  overscroll-behavior: none;
+}
+main {
+  width: var(--width);
+  user-select: none;
+  -webkit-user-select: none;
+}
+header,
+header a,
+.actions,
+footer,
+footer span,
+button {
+  display: flex;
+  align-items: center;
+}
+header {
+  justify-content: space-between;
+  margin: 0 0 14px;
+}
+header a {
+  text-decoration: none;
+  font-weight: bold;
+  letter-spacing: 0.16em;
+  gap: 12px;
+  color: #e2dffc;
+}
+header a svg {
+  width: 28px;
+  color: #ad91ff;
+}
+header a:hover,
+header a:hover svg {
+  color: #61ffe1;
+}
+.actions {
+  gap: 10px;
+}
+button {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  justify-content: center;
+  background: none;
+  border: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.actions button,
+kbd,
+#touch-controls button {
+  background: #1b1b32;
+  border: 1px solid #403e61;
+  border-radius: 5px;
+  box-shadow: 0 2px #080812;
+}
+.actions button {
+  height: 34px;
+  width: 38px;
+}
+.actions svg {
+  width: 19px;
+  height: 19px;
+}
+.actions button:hover,
+#touch-controls button.active {
+  color: white;
+  background: #373555;
+  border-color: #8983bf;
+}
+:focus-visible {
+  outline: 2px solid #6efade;
+  outline-offset: 3px;
+}
+#screen {
+  width: 100%;
+  aspect-ratio: 16/9;
+  position: relative;
+  box-shadow:
+    0 0 0 2px #504879,
+    0 0 0 6px #16142a,
+    0 24px 84px #03030b88;
+  isolation: isolate;
+}
+#game-container,
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+#game-container {
+  position: absolute;
+  inset: 0;
+}
+#screen button {
+  color: transparent;
+  font-size: 0;
+  position: absolute;
+}
+#screen button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}
+footer {
+  position: relative;
+  margin-top: 22px;
+  gap: clamp(16px, 3vw, 44px);
+  justify-content: center;
+  font-size: clamp(12px, 1.25vw, 15px);
+  color: #bcbad7;
+}
+footer span {
+  gap: 9px;
+}
+kbd {
+  color: #e0def5;
+  font: inherit;
+  min-width: 26px;
+  line-height: 24px;
+  padding-inline: 6px;
+  text-align: center;
+  box-shadow: 0 2px #383653;
+}
+kbd + kbd {
+  margin-left: -5px;
+}
+.sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+}
+#touch-controls {
+  display: none;
+}
+main.expanded {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  display: grid;
+  place-content: center;
+  background: var(--ink);
+}
+.expanded #screen {
+  width: min(100vw, 100dvh * 16 / 9);
+  box-shadow: none;
+}
+.expanded footer,
+.expanded header a {
+  display: none;
+}
+.expanded header {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  margin: 0;
+  opacity: 0.35;
+}
+.expanded header:hover,
+.expanded header:focus-within {
+  opacity: 1;
+}
+@media (max-width: 660px), (max-height: 500px) {
+  :root {
+    --chrome: 72px;
+    --width: min(96vw, (100dvh - var(--chrome)) * 16 / 9);
+  }
+  footer {
+    display: none;
+  }
+  header {
+    margin-bottom: 10px;
+  }
+}
+@media (pointer: coarse), (hover: none) {
+  :root {
+    --chrome: 154px;
+    --width: min(96vw, (100dvh - var(--chrome)) * 16 / 9);
+  }
+  footer {
+    display: none;
+  }
+  #touch-controls {
+    display: flex;
+    align-items: center;
+    gap: 1.8vw;
+    margin-top: 22px;
+  }
+  #touch-controls button {
+    width: min(16.5vw, 76px);
+    height: min(16.5vw, 68px);
+    font-size: 14px;
+    font-weight: bold;
+    touch-action: none;
+  }
+  #btn-dash {
+    margin-left: auto;
+  }
+  #btn-jump {
+    color: #75fbe4;
+  }
+  #btn-shoot {
+    color: #ffcf6c;
+  }
+  .expanded #screen {
+    width: min(98vw, (100dvh - 92px) * 16 / 9);
+  }
+  .expanded header {
+    bottom: 24px;
+    right: 50%;
+    transform: translateX(50%);
+    opacity: 1;
+  }
+  .expanded #touch-controls {
+    gap: 5px;
+  }
+  .expanded #touch-controls button {
+    width: min(16vw, 64px);
+    font-size: 12px;
+  }
+  .expanded .actions {
+    gap: 4px;
+  }
+  .expanded .actions button {
+    width: 30px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape), (hover: none) and (orientation: landscape) {
+  :root {
+    --chrome: 124px;
+  }
+  main {
+    margin-bottom: 72px;
+  }
+  .expanded {
+    margin: 0;
+    padding-bottom: 74px;
+  }
+  #touch-controls {
+    position: fixed;
+    bottom: 8px;
+    left: 2vw;
+    right: 2vw;
+    margin: 0;
+    z-index: 1;
+  }
+  #touch-controls button {
+    width: min(11vw, 66px);
+    height: min(15vh, 60px);
+    opacity: 0.88;
+  }
+  .expanded #screen {
+    width: min(98vw, (100dvh - 78px) * 16 / 9);
+  }
+  .expanded header {
+    bottom: 10px;
+  }
+}

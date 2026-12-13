@@ -1,141 +1,142 @@
-import { TILE } from './constants';
+import { FLOOR, GAME_W, TILE } from './constants';
 import { LEVELS } from './levels';
 
 export type TileType = 'ground' | 'platform' | 'arena_wall';
-export type EnemyType = 'grunt' | 'shooter';
-
-export interface TileDef {
+export type EnemyType = 'grunt' | 'shooter' | 'drone';
+export type Loot = 'crystal' | 'spread' | 'repair' | 'double_jump';
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface TileDef extends Point {
   type: TileType;
-  x: number;
-  y: number;
 }
-
-export interface EnemyDef {
+export interface EnemyDef extends Point {
   type: EnemyType;
-  x: number;
-  y: number;
+  patrol: number;
 }
-
-export interface PowerupDef {
-  type: 'double_jump';
-  x: number;
-  y: number;
+export interface PowerupDef extends Point {
+  type: Loot;
 }
 
 export interface LevelData {
   tiles: TileDef[];
   enemies: EnemyDef[];
   powerups: PowerupDef[];
+  loot: PowerupDef[];
+  checkpoints: number[];
   bossArenaX: number;
 }
 
-export function generateLevel(levelIdx: number, hasDoubleJump: boolean): LevelData {
-  const L = LEVELS[levelIdx];
-  const data: LevelData = { tiles: [], enemies: [], powerups: [], bossArenaX: 0 };
-  const levelWidth = L.levelWidth;
-  const groundY = 12;
-  const ARENA_WIDTH = 25;
-  const ARENA_START = levelWidth;
-  const POWERUP_X = L.powerupX;
+// Tile coordinates for terrain, pixels for actor centers. Each section keeps a
+// runway on either side of its gap and a reachable first step to the high route.
+export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random = Math.random): LevelData {
+  const level = LEVELS[levelIdx];
+  const width = level.levelWidth;
+  const data: LevelData = {
+    tiles: [],
+    enemies: [],
+    powerups: [],
+    loot: [],
+    checkpoints: [],
+    bossArenaX: width * TILE,
+  };
+  const gaps = new Set<number>();
+  const center = (x: number) => (x + 0.5) * TILE;
+  const roll = (n: number) => Math.floor(random() * n);
+  const ledge = (x: number, y: number, length: number) => {
+    for (let i = 0; i < length; i++) data.tiles.push({ type: 'platform', x: x + i, y });
+  };
+  const enemy = (type: EnemyType, x: number, y: number, patrol = 0) =>
+    data.enemies.push({ type, x: center(x), y: y * TILE - 15, patrol: patrol * TILE });
+  const item = (type: Loot, x: number, y: number) => data.loot.push({ type, x: center(x), y: y * TILE - 24 });
 
-  // ground + pits
-  const pitZones: { start: number; end: number; hard: boolean }[] = [];
-  let x = 0;
-  const hardStart = POWERUP_X ? POWERUP_X + 5 : hasDoubleJump ? 0 : 999;
-  while (x < levelWidth) {
-    const isHard = x > hardStart;
-    if (x > 5 && x < levelWidth - 5 && Math.random() < (isHard ? 0.08 : 0.06)) {
-      const last = pitZones[pitZones.length - 1];
-      if (!last || x - last.end >= (isHard ? 4 : 5)) {
-        const len = (isHard ? 3 : 2) + Math.floor(Math.random() * (isHard ? 3 : 2));
-        pitZones.push({ start: x, end: x + len - 1, hard: isHard });
-        x += len;
-        continue;
+  for (let start = 0; start + 20 <= width; start += 20) {
+    const section = start / 20;
+    const first = section === 0;
+    const last = start + 40 > width;
+    if (section > 0 && section % 2 === 0) data.checkpoints.push(center(start + 3));
+
+    // Alternate a chasing pack and a broken upper walkway with the longer
+    // shots across the pits. The jump upgrade's approach stays unobstructed.
+    if (section >= 2 && !last && section % 3 === 2) {
+      const raised = 9 + roll(2);
+      ledge(start + 4, raised, 4);
+      ledge(start + 9, raised - 3, 3);
+      ledge(start + 14, raised, 4);
+      item('crystal', start + 5, raised);
+      item('repair', start + 10, raised - 3);
+      item('crystal', start + 15, raised);
+      enemy('grunt', start + 7, 12, 2);
+      enemy('grunt', start + 12, 12, 1.5);
+      enemy('shooter', start + 17, raised);
+      enemy('shooter', start + 18, 12);
+      continue;
+    }
+    if (section >= 2 && !last && roll(3) === 0) {
+      const gap = start + 7;
+      for (let i = 0; i < 3; i++) gaps.add(gap + i);
+      ledge(start + 5, 9, 3);
+      ledge(start + 10, 7, 4);
+      ledge(start + 15, 9, 4);
+      item('crystal', start + 6, 9);
+      item('spread', start + 12, 7);
+      item('crystal', start + 16, 9);
+      enemy('drone', start + 8, 6, 1.5);
+      enemy('grunt', start + 14, 12, 2);
+      enemy('shooter', start + 18, 12);
+      continue;
+    }
+
+    const lane = start + (first ? 7 : 5 + roll(3));
+    const elevation = first ? 9 : 9 + roll(2);
+    const length = first ? 5 : 4 + roll(3);
+    ledge(lane, elevation, length);
+    item(
+      first || section % 3 === 0 ? 'spread' : section % 2 === 0 ? 'repair' : 'crystal',
+      lane + 1,
+      elevation,
+    );
+    if (!first) enemy('shooter', lane + length - 1, elevation);
+    else item('crystal', lane + 3, elevation);
+
+    enemy(first || roll(3) ? 'grunt' : 'shooter', start + 11, 12, 2);
+    if (!first && section % 2 === 1) enemy('grunt', start + 7, 12, 1);
+    if (first || section % 3 !== 1) enemy('drone', start + 17, first ? 8 : 6 + roll(3), 1.5);
+    if (last) {
+      ledge(start + 12, elevation - 3, 4);
+      item('crystal', start + 12, elevation - 3);
+      item('spread', start + 14, elevation - 3);
+      enemy('shooter', start + 17, 12);
+      item('repair', width - 2, 12);
+    } else {
+      const gap = start + 15 + roll(2);
+      const size = first ? 2 : 2 + roll(3);
+      for (let x = gap; x < gap + size; x++) gaps.add(x);
+      // Pickups trace a running jump, including the takeoff and landing.
+      for (let i = -1; i <= size; i++) {
+        item('crystal', gap + i, 11 - 2 * Math.sin((Math.PI * (i + 1)) / (size + 1)));
+      }
+      if (section > 0 && size >= 3) {
+        ledge(gap - 1, elevation - 2, 4);
+        item('crystal', gap + 1, elevation - 2);
       }
     }
-    data.tiles.push({ type: 'ground', x, y: groundY });
-    data.tiles.push({ type: 'ground', x, y: groundY + 1 });
-    x++;
   }
 
-  const PIT_BUF = 2;
-  const isNearPit = (tx: number) =>
-    pitZones.some((p) => tx >= p.start - PIT_BUF && tx <= p.end + PIT_BUF);
+  if (level.powerupX !== null && !hasDoubleJump) {
+    data.powerups.push({ type: 'double_jump', x: center(level.powerupX), y: FLOOR - 20 });
+  }
 
-  // fill leading to arena
-  for (let tx = levelWidth - 3; tx < ARENA_START; tx++) {
-    if (!data.tiles.some((t) => t.x === tx && t.y === groundY)) {
-      data.tiles.push({ type: 'ground', x: tx, y: groundY });
-      data.tiles.push({ type: 'ground', x: tx, y: groundY + 1 });
+  for (let x = 0; x < width + GAME_W / TILE; x++) {
+    if (!gaps.has(x)) {
+      data.tiles.push({ type: 'ground', x, y: 12 }, { type: 'ground', x, y: 13 });
     }
   }
-
-  // boss arena
-  data.bossArenaX = ARENA_START * TILE;
-  for (let ax = ARENA_START; ax < ARENA_START + ARENA_WIDTH; ax++) {
-    data.tiles.push({ type: 'ground', x: ax, y: groundY });
-    data.tiles.push({ type: 'ground', x: ax, y: groundY + 1 });
+  for (let y = 0; y < 12; y++) data.tiles.push({ type: 'arena_wall', x: width + GAME_W / TILE - 1, y });
+  if (level.hazard === 'lava') {
+    // Permanent islands keep the arena traversable even at high tide.
+    for (const x of [1, 9, 17]) ledge(width + x, 9, 5);
   }
-  for (let wy = 0; wy <= groundY; wy++)
-    data.tiles.push({ type: 'arena_wall', x: ARENA_START + ARENA_WIDTH - 1, y: wy });
-
-  // powerup (only level 1)
-  if (POWERUP_X && !hasDoubleJump) {
-    let puX = POWERUP_X;
-    while (!data.tiles.some((t) => t.x === puX && t.y === groundY) && puX < POWERUP_X + 10)
-      puX++;
-    data.powerups.push({
-      type: 'double_jump',
-      x: puX * TILE + TILE / 2,
-      y: (groundY - 2) * TILE,
-    });
-  }
-
-  // platforms
-  for (let px = 8; px < levelWidth - 5; px += 5 + Math.floor(Math.random() * 7)) {
-    const isHard = px > hardStart;
-    const platY =
-      isHard && Math.random() < 0.35
-        ? groundY - 6 - Math.floor(Math.random() * 2)
-        : groundY - 3 - Math.floor(Math.random() * 3);
-    const platLen = 3 + Math.floor(Math.random() * 4);
-    let blocked = false;
-    for (let i = 0; i < platLen; i++) {
-      if (isNearPit(px + i)) {
-        blocked = true;
-        break;
-      }
-    }
-    if (blocked) continue;
-    for (let i = 0; i < platLen; i++)
-      data.tiles.push({ type: 'platform', x: px + i, y: platY });
-    if (Math.random() < 0.5)
-      data.enemies.push({
-        type: Math.random() < 0.4 ? 'shooter' : 'grunt',
-        x: (px + 1) * TILE,
-        y: (platY - 1) * TILE,
-      });
-  }
-
-  // stepping stones over hard pits
-  pitZones.forEach((pit) => {
-    if (pit.hard && pit.end - pit.start >= 3) {
-      const mid = Math.floor((pit.start + pit.end) / 2);
-      const sy = groundY - 5 - Math.floor(Math.random() * 2);
-      data.tiles.push({ type: 'platform', x: mid, y: sy });
-      data.tiles.push({ type: 'platform', x: mid + 1, y: sy });
-    }
-  });
-
-  // ground enemies
-  for (let gx = 10; gx < levelWidth - 3; gx += 4 + Math.floor(Math.random() * 6)) {
-    if (data.tiles.some((t) => t.x === gx && t.y === groundY) && !isNearPit(gx))
-      data.enemies.push({
-        type: Math.random() < (gx > hardStart ? 0.5 : 0.3) ? 'shooter' : 'grunt',
-        x: gx * TILE,
-        y: (groundY - 1) * TILE,
-      });
-  }
-
   return data;
 }

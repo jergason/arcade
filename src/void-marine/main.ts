@@ -1,18 +1,54 @@
+/// <reference types="vite/client" />
 import Phaser from 'phaser';
 import { GAME_W, GAME_H } from './constants';
 import { TitleScene } from './TitleScene';
 import { GameScene } from './GameScene';
-import { initTouchIfNeeded } from './touch';
+import { setupControls } from './touch';
+import { sfx } from './sfx';
 
-initTouchIfNeeded();
+setupControls();
+const cabinet = document.getElementById('cabinet')!;
+const sound = document.getElementById('sound')!;
+const fullscreen = document.getElementById('fullscreen')!;
 
+function toggleButton(el: HTMLElement, active: boolean, label: string) {
+  el.setAttribute('aria-pressed', String(active));
+  el.setAttribute('aria-label', label);
+  el.title = label;
+  el.blur();
+}
+sound.onclick = () => {
+  sfx.muted = !sfx.muted;
+  toggleButton(sound, sfx.muted, sfx.muted ? 'Enable sound (M)' : 'Mute sound (M)');
+  if (!sfx.muted) sfx.jump();
+};
+
+function expand(active: boolean) {
+  cabinet.classList.toggle('expanded', active);
+  toggleButton(fullscreen, active, active ? 'Exit fullscreen (F)' : 'Fullscreen (F)');
+}
+fullscreen.onclick = async () => {
+  const active = !cabinet.classList.contains('expanded');
+  expand(active);
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if (active)
+    await cabinet.requestFullscreen?.().catch(() => {
+      /* use window size */
+    });
+};
+document.addEventListener('fullscreenchange', () => expand(!!document.fullscreenElement));
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'KeyM') sound.click();
+  if (e.code === 'KeyF') fullscreen.click();
+});
 new Phaser.Game({
-  type: Phaser.AUTO,
+  type: Phaser.CANVAS,
   width: GAME_W,
   height: GAME_H,
   parent: 'game-container',
   pixelArt: true,
-  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } },
+  audio: { noAudio: true },
   scene: [TitleScene, GameScene],
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.NONE },
 });

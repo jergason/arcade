@@ -1,34 +1,65 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VOID MARINE</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
-  *{margin:0;padding:0;box-sizing:border-box;}
-  body{background:#0a0a0a;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;overflow:hidden;font-family:'Press Start 2P',monospace;}
-  #game-container{position:relative;border:3px solid #1a3a1a;box-shadow:0 0 20px rgba(0,255,0,0.1),inset 0 0 20px rgba(0,0,0,0.5);}
-  #controls-hint{color:#2a5a2a;font-size:10px;margin-top:12px;letter-spacing:2px;text-align:center;line-height:1.8;}
-  #touch-controls{display:none;position:fixed;bottom:0;left:0;right:0;height:160px;z-index:1000;pointer-events:none;}
-  .touch-btn{position:absolute;pointer-events:auto;border-radius:50%;background:rgba(255,255,255,0.12);border:2px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-family:'Press Start 2P',monospace;color:rgba(255,255,255,0.4);font-size:18px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
-  .touch-btn:active,.touch-btn.active{background:rgba(255,255,255,0.25);border-color:rgba(255,255,255,0.4);}
-  #btn-left{width:72px;height:72px;left:20px;bottom:44px;}
-  #btn-right{width:72px;height:72px;left:108px;bottom:44px;}
-  #btn-jump{width:80px;height:80px;right:100px;bottom:40px;}
-  #btn-shoot{width:80px;height:80px;right:10px;bottom:40px;}
-  @media(pointer:coarse),(hover:none){#touch-controls{display:block;}#controls-hint{display:none;}}
-</style>
-</head>
-<body>
-<div id="game-container"></div>
-<div id="controls-hint">ARROWS / WASD — MOVE &amp; JUMP &nbsp;|&nbsp; SPACE — SHOOT &nbsp;|&nbsp; R — RESTART &nbsp;|&nbsp; B — DEBUG SKIP</div>
-<div id="touch-controls">
-  <div id="btn-left" class="touch-btn">◀</div>
-  <div id="btn-right" class="touch-btn">▶</div>
-  <div id="btn-jump" class="touch-btn">▲</div>
-  <div id="btn-shoot" class="touch-btn">●</div>
-</div>
-<script type="module" src="/src/void-marine/main.ts"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Void Marine · Arcade</title>
+    <link rel="stylesheet" href="/src/void-marine/game.css" />
+  </head>
+  <body>
+    <main id="cabinet" aria-label="Void Marine">
+      <header>
+        <a href="/" aria-label="Back to Arcade">
+          <svg viewBox="0 0 22 16" fill="currentColor" aria-hidden="true">
+            <path
+              d="M4 0h2v2H4zm12 0h2v2h-2zM6 2h2v2H6zm8 0h2v2h-2zM4 4h14v2h2v2h2v6h-2v-4h-2v4H4v-4H2v4H0V8h2V6h2zm2 4v2h2V8zm8 0v2h2V8zM4 14v2H1v-2zm14 0h3v2h-3z"
+              fill-rule="evenodd"
+            />
+          </svg>
+          <span>ARCADE</span>
+        </a>
+        <div class="actions">
+          <button id="sound" title="Mute sound (M)" aria-label="Mute sound" aria-pressed="false">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M2 7h3l4-4v14l-4-4H2z" />
+              <path id="waves" d="M12 7q3 3 0 6m3-9q6 6 0 12" />
+              <path id="mute" d="m12 7 6 6m0-6-6 6" />
+            </svg>
+          </button>
+          <button id="pause" title="Pause (Esc)" aria-label="Pause" hidden>
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path id="bars" d="M4 3h4v14H4zm8 0h4v14h-4z" />
+              <path id="play" d="M5 3v14l12-7z" />
+            </svg>
+          </button>
+          <button id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed="false">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div id="screen">
+        <div id="game-container"></div>
+        <button id="primary" aria-label="Start game"></button>
+        <button id="secondary" hidden>Quit to title</button>
+        <div id="message" aria-live="polite" class="sr-only"></div>
+      </div>
+      <footer id="controls">
+        <span><kbd>←</kbd><kbd>→</kbd> Move</span>
+        <span><kbd>↑</kbd> Jump</span>
+        <span><kbd>Space</kbd> Shoot</span>
+        <span><kbd>Shift</kbd> Dash</span>
+        <span><kbd>Esc</kbd> Pause</span>
+      </footer>
+      <div id="touch-controls" aria-label="Game controls">
+        <button id="btn-left" aria-label="Left">◀</button>
+        <button id="btn-right" aria-label="Right">▶</button>
+        <button id="btn-dash">Dash</button>
+        <button id="btn-jump">Jump</button>
+        <button id="btn-shoot">Fire</button>
+      </div>
+    </main>
+    <script type="module" src="/src/void-marine/main.ts"></script>
+  </body>
 </html>

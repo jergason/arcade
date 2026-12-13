@@ -1,7 +1,162 @@
 import Phaser from 'phaser';
-import { GAME_W, GAME_H } from './constants';
-import { LEVELS } from './levels';
+import { layer, print, rect, type Paint } from './pixels';
+import { scenery, sparkle } from './scenery';
+import { titleMarine } from './portrait';
+import { sceneKeys } from './touch';
+import { newRun } from './run';
 import { sfx } from './sfx';
+import { announce, bestScore, button, primary, setButton, surface } from './ui';
+
+const letters: Record<string, string[]> = {
+  V: [
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '0110110',
+    '0110110',
+    '0011100',
+    '0011100',
+  ],
+  O: [
+    '0111110',
+    '1111111',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1111111',
+    '0111110',
+  ],
+  I: Array(10).fill('11'),
+  D: [
+    '1111110',
+    '1111111',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1111111',
+    '1111110',
+  ],
+  M: [
+    '110000011',
+    '111000111',
+    '111101111',
+    '111111111',
+    '110111011',
+    '110010011',
+    '110000011',
+    '110000011',
+    '110000011',
+    '110000011',
+  ],
+  A: [
+    '0111110',
+    '1111111',
+    '1100011',
+    '1100011',
+    '1111111',
+    '1111111',
+    '1100011',
+    '1100011',
+    '1100011',
+    '1100011',
+  ],
+  R: [
+    '1111110',
+    '1111111',
+    '1100011',
+    '1100011',
+    '1111110',
+    '1111100',
+    '1101110',
+    '1100111',
+    '1100011',
+    '1100011',
+  ],
+  N: [
+    '1100011',
+    '1110011',
+    '1110011',
+    '1111011',
+    '1111011',
+    '1101111',
+    '1101111',
+    '1100111',
+    '1100111',
+    '1100011',
+  ],
+  E: ['111111', '111111', '110000', '110000', '111110', '111110', '110000', '110000', '111111', '111111'],
+};
+
+function word(
+  c: Paint,
+  label: string,
+  center: number,
+  top: number,
+  sx: number,
+  sy: number,
+  colors: string[],
+) {
+  const glyphs = [...label].map((ch) => letters[ch]);
+  const width = glyphs.reduce((w, g) => w + g[0].length * sx + 3, -3);
+  const height = 10 * sy;
+  function stamp(offset: number, border: number, flat?: string) {
+    let left = Math.round(center - width / 2);
+    for (const glyph of glyphs) {
+      for (let y = 0; y < height; y++) {
+        const row = glyph[Math.floor(y / sy)];
+        const above = glyph[Math.floor((y - 1) / sy)];
+        const below = glyph[Math.floor((y + 1) / sy)];
+        for (let j = 0; j < row.length; j++) {
+          if (row[j] === '0') continue;
+          const x = left + j * sx + Math.floor((height / 2 - y) / 5);
+          const color =
+            above?.[j] !== '1'
+              ? colors[0]
+              : below?.[j] !== '1'
+                ? colors[4]
+                : colors[y < height * 0.49 ? 1 : y < height * 0.76 ? 2 : 3];
+          rect(c, flat || color, x - border, top + y + offset - border, sx + border * 2, 1 + border * 2);
+        }
+      }
+      left += glyph[0].length * sx + 3;
+    }
+  }
+  stamp(5, 3, '#100d32');
+  stamp(0, 3, '#100d32');
+  stamp(4, 0, colors[5]);
+  stamp(2, 0, colors[4]);
+  stamp(0, 0);
+}
+
+function logo() {
+  return layer(400, 225, (c) => {
+    for (let i = 0; i < 3; i++) {
+      const y = 48 + i * 8;
+      for (const [x, w] of [
+        [27 + i * 4, 32 - i * 4],
+        [177, 31 - i * 5],
+      ]) {
+        rect(c, '#100d32', x - 2, y - 2, w + 4, 10);
+        rect(c, '#6355b7', x, y, w, 6);
+        rect(c, '#bbb4fa', x, y, w, 4);
+        rect(c, '#f5edff', x, y, w, 1);
+      }
+    }
+    word(c, 'VOID', 118, 30, 4.5, 5, ['#ffffff', '#fffaff', '#e3ddff', '#c5bffe', '#7161cc', '#473294']);
+    word(c, 'MARINE', 116, 87, 4.5, 4, ['#d5ffff', '#68ffef', '#32f2e7', '#21cdde', '#177db2', '#2f418a']);
+    sparkle(c, 82, 30, '#ffffff');
+    sparkle(c, 165, 87, '#ffffff');
+  });
+}
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -9,97 +164,41 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create() {
-    this.cameras.main.setBackgroundColor(0x0a0a12);
-    for (let i = 0; i < 60; i++)
-      this.add.rectangle(
-        Math.random() * GAME_W,
-        Math.random() * GAME_H,
-        1 + Math.random(),
-        1 + Math.random(),
-        0xffffff,
-        0.2 + Math.random() * 0.6,
-      );
-
-    const t = this.add
-      .text(GAME_W / 2, GAME_H / 2 - 80, 'VOID MARINE', {
-        fontFamily: '"Press Start 2P"',
-        fontSize: '36px',
-        color: '#00ff88',
-        shadow: { offsetX: 3, offsetY: 3, color: '#003322', blur: 0, fill: true },
-      })
-      .setOrigin(0.5);
-    this.tweens.add({
-      targets: t,
-      scaleX: { from: 0.95, to: 1.05 },
-      scaleY: { from: 0.95, to: 1.05 },
-      duration: 1200,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
-
-    this.add
-      .text(GAME_W / 2, GAME_H / 2 - 30, '3 LEVELS  •  3 LIVES  •  5 BOSSES', {
-        fontFamily: '"Press Start 2P"',
-        fontSize: '8px',
-        color: '#2a6a4a',
-      })
-      .setOrigin(0.5);
-
-    const lvlColors = ['#445544', '#553322', '#445566'];
-    LEVELS.forEach((l, i) => {
-      this.add
-        .text(GAME_W / 2, GAME_H / 2 - 5 + i * 18, `${i + 1}. ${l.name}`, {
-          fontFamily: '"Press Start 2P"',
-          fontSize: '8px',
-          color: lvlColors[i],
-        })
-        .setOrigin(0.5);
-    });
-
-    const s = this.add
-      .text(GAME_W / 2, GAME_H / 2 + 65, 'PRESS ANY KEY TO START', {
-        fontFamily: '"Press Start 2P"',
-        fontSize: '11px',
-        color: '#ffaa00',
-      })
-      .setOrigin(0.5);
-    this.tweens.add({
-      targets: s,
-      alpha: { from: 1, to: 0.2 },
-      duration: 600,
-      yoyo: true,
-      repeat: -1,
-    });
-
-    this.add
-      .text(GAME_W / 2, GAME_H / 2 + 100, 'ARROWS/WASD — MOVE    SPACE — SHOOT', {
-        fontFamily: '"Press Start 2P"',
-        fontSize: '7px',
-        color: '#333333',
-      })
-      .setOrigin(0.5);
-    this.add
-      .text(GAME_W / 2, GAME_H / 2 + 115, 'PRESS 1/2/3 — DEBUG START ON LEVEL', {
-        fontFamily: '"Press Start 2P"',
-        fontSize: '7px',
-        color: '#332233',
-      })
-      .setOrigin(0.5);
-
-    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
-      const lvl = parseInt(e.key);
-      if (lvl >= 1 && lvl <= 3) {
-        sfx.powerup();
-        this.scene.start('GameScene', { level: lvl - 1, debugMode: true, hasDoubleJump: true });
-      } else {
-        sfx.powerup();
-        this.scene.start('GameScene', { level: 0 });
-      }
-    });
-    this.input.on('pointerdown', () => {
+    const c = surface(this);
+    const background = scenery(0, true);
+    const marine = titleMarine();
+    const title = logo();
+    const start = (level = 0, practice = false) => {
+      primary.hidden = true;
       sfx.powerup();
-      this.scene.start('GameScene', { level: 0 });
+      this.scene.start('GameScene', { progress: newRun(level), practice });
+    };
+    setButton(primary, 'Start game', 232, 294, 264, 56, () => start());
+    announce(
+      'Void Marine. Enter or Space to start. Arrows or WASD to move and jump, Space to shoot, Shift to dash.',
+    );
+    sceneKeys(this, (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.target instanceof HTMLButtonElement ||
+        e.target instanceof HTMLAnchorElement
+      )
+        return;
+      if (e.code === 'Space' || e.code === 'Enter') start();
+      if (import.meta.env.DEV && /^[123]$/.test(e.key)) start(Number(e.key) - 1, true);
     });
+    this.update = (time: number) => {
+      background(c, 0, time);
+      marine(c, time);
+      c.drawImage(title, 0, 0, 800, 450);
+      button(c, 'START GAME', 232, 294, 264);
+      const score = String(bestScore()).padStart(6, '0');
+      rect(c, '#100d32cc', 114, 373, 236, 32);
+      print(c, 'HIGH SCORE', 128, 382, '#f3ebff', 2);
+      print(c, score, 336, 382, '#ffcf64', 2, 'right', true);
+    };
   }
 }
