@@ -50,3 +50,20 @@ export interface Point {
   x: number;
   y: number;
 }
+
+export type Feature =
+  | { kind: 'none' }
+  | { kind: 'relay'; pad: Point; linked: readonly [number, number] }
+  | { kind: 'duct'; pad: Point; landing: Point };
+
+export interface GeneratedLevel {
+  feature: Feature;
+  name: string;
+  tiles: string[];
+  grid: TileType[][];
+  cameras: CameraDef[];
+  guards: GuardDef[];
+  gems: Point[];
+  start: Point;
+  exit: Point;
+}

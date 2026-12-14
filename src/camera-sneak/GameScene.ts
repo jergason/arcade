@@ -6,7 +6,7 @@ import { bestFor, loadRecords, sample, saveRecord, type Trace } from './records'
 import { renderer } from './render';
 import { createRun, tick, type Input, type Run } from './run';
 import { Sound } from './sound';
-import { type Action, clock, dialog, element, finish, hud, logo, remix, stages } from './ui';
+import { type Action, briefing, clock, dialog, element, finish, hud, initialRoute, linkRoom, logo, remix, stages } from './ui';
 import { nearestConeDistance } from './vision';
 
 export class GameScene extends Phaser.Scene {
@@ -32,7 +32,7 @@ export class GameScene extends Phaser.Scene {
     loadRecords();
     logo();
     this.bindControls();
-    this.loadRoom({ mode: 'campaign', level: 1 });
+    this.loadRoom(initialRoute(new URLSearchParams(location.search)));
     initAgentMode({
       restart: () => this.retry(),
       nextLevel: () => this.next(),
@@ -47,6 +47,7 @@ export class GameScene extends Phaser.Scene {
     this.timeBank = 0;
     this.motion = 0;
     this.run = createRun(route);
+    linkRoom(route);
     this.report = null;
     this.rival = racing ? bestFor(route)?.trace ?? [] : [];
     this.trace = [];
@@ -90,7 +91,8 @@ export class GameScene extends Phaser.Scene {
     element('pause').title = 'Resume (Esc)';
     const chooseRoom = () => stages(this.run, r => this.loadRoom(r), choose ? () => this.hidePanel() : show);
     const show = () => dialog(this.run, 'Paused',
-      'Reach the green exit. Grab all three gems unseen for a perfect run.\nStriped overlaps fill exposure 3× faster. Sneak to shorten camera range and stay quiet around patrols.',
+      'Reach the green exit. Grab all three gems unseen for a perfect run.\n' +
+      (briefing(this.run) || 'Striped overlaps fill exposure 3× faster. Sneak to shorten camera range and stay quiet around patrols.'),
       [['Resume', () => this.hidePanel()], ['Retry', () => this.retry()],
         ['Rooms', chooseRoom], ...this.raceActions()]);
     if (choose) chooseRoom();
@@ -156,6 +158,7 @@ export class GameScene extends Phaser.Scene {
       element(id).blur();
       fn();
     }, { signal });
+    click('remix', () => this.loadRoom(remix()));
     click('room', () => {
       if (this.run.phase === 'caught' || this.run.phase === 'won') {
         this.panelDelay = 0;
@@ -251,6 +254,10 @@ export class GameScene extends Phaser.Scene {
       sample(this.trace, this.run);
       this.timeBank -= STEP;
     }
+    if (this.run.device.kind !== before.device.kind) {
+      this.soundFx.play(before.device.kind === 'duct' ? 'duct'
+        : before.device.kind === 'blackout' ? 'restore' : 'blackout');
+    }
     if (this.run.loot > before.loot) this.soundFx.play('gem');
     if (this.run.seenBy && !before.seenBy) this.soundFx.play('alarm');
     if (before.exposure > 0 && !this.run.exposure) this.soundFx.play('clear');
@@ -277,6 +284,7 @@ export class GameScene extends Phaser.Scene {
     const r = this.run;
     const { x, y } = r.player;
     updateAgentState({
+      route: r.route, device: r.device, room: r.room,
       playerX: x, playerY: y, playerAngle: r.angle, moving: r.moving, sneaking: r.sneaking,
       cams: r.cameras, guards: r.guards, exitX: r.room.exit.x, exitY: r.room.exit.y,
       caught: r.phase === 'caught', won: r.phase === 'won', exposure: r.exposure, seenBy: r.seenBy,

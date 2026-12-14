@@ -1,13 +1,17 @@
-import { PLAYER_SPEED, RADIUS, SNEAK_SPEED, TILE } from './constants';
-import { center, generateLevel, type GeneratedLevel, type Route } from './procgen';
+import { PLAYER_SPEED, RADIUS, SNEAK_RANGE, SNEAK_SPEED, TILE } from './constants';
+import { center, generateLevel, type Route } from './procgen';
 import { bearing, isPointInCone } from './vision';
-import type { CameraDef, CameraState, GuardDef, GuardState, Point, TileType } from './types';
+import type { CameraDef, CameraState, Feature, GeneratedLevel, GuardDef, GuardState, Point, TileType } from './types';
 
 export interface Input extends Point {
   sneak: boolean;
 }
 
+export const POWER_SECONDS = 4.5;
+export type Device = Feature | { kind: 'blackout'; linked: readonly [number, number]; until: number };
+
 export interface Run {
+  device: Device;
   route: Route;
   room: GeneratedLevel;
   phase: 'ready' | 'playing' | 'caught' | 'won';
@@ -25,8 +29,6 @@ export interface Run {
   cameras: CameraState[];
   guards: GuardState[];
 }
-
-const SNEAK_RANGE = 0.54;
 
 const spawnCamera = (def: CameraDef): CameraState => ({
   ...def,
@@ -48,7 +50,7 @@ const spawnGuard = (def: GuardDef): GuardState => {
 export const createRun = (route: Route): Run => {
   const room = generateLevel(route);
   return {
-    route, room, phase: 'ready', player: room.start, angle: 0,
+    route, room, device: room.feature, phase: 'ready', player: room.start, angle: 0,
     moving: false, sneaking: false, elapsed: 0, travel: 0,
     exposure: 0, seenBy: 0, ghost: true, loot: 0, gems: room.gems,
     cameras: room.cameras.map(spawnCamera), guards: room.guards.map(spawnGuard),
@@ -118,13 +120,22 @@ export const tick = (run: Run, input: Input, dt: number): Run => {
   const waiting = run.phase === 'ready' && !input.x && !input.y;
   if (waiting && input.sneak === run.sneaking) return run;
   const { grid, exit } = run.room;
-  const player = move(grid, run.player, input, dt);
-  const moved = distance(player, run.player);
   const elapsed = waiting ? 0 : run.elapsed + dt;
+  const step = move(grid, run.player, input, dt);
+  const moved = distance(step, run.player);
+  const device = run.device;
+  const useDuct = device.kind === 'duct' && input.sneak && distance(step, device.pad) <= 17;
+  const player = useDuct ? device.landing : step;
+  const nextDevice: Device =
+    device.kind === 'relay' && distance(player, device.pad) <= 17
+      ? { kind: 'blackout', until: elapsed + POWER_SECONDS, linked: device.linked }
+      : useDuct || (device.kind === 'blackout' && elapsed >= device.until)
+        ? { kind: 'none' } : device;
   const cameras = run.cameras.map((cam, index) => {
     const time = cam.phase + elapsed * cam.speed;
     const currentAngle = cam.baseAngle + Math.sin(time) * cam.sweep;
-    const range = run.room.cameras[index].range * (input.sneak ? SNEAK_RANGE : 1);
+    const offline = nextDevice.kind === 'blackout' && nextDevice.linked.includes(index);
+    const range = offline ? 0 : run.room.cameras[index].range * (input.sneak ? SNEAK_RANGE : 1);
     return { ...cam, time, currentAngle, range };
   });
   if (waiting) return { ...run, cameras, sneaking: input.sneak };
@@ -139,7 +150,7 @@ export const tick = (run: Run, input: Input, dt: number): Run => {
   const escaped = Math.abs(exit.y - player.y) <= TILE && Math.abs(exit.x - player.x) <= TILE / 2;
   const phase = exposure >= 1 ? 'caught' : escaped ? 'won' : 'playing';
   return {
-    ...run, player, cameras, guards, elapsed, phase, exposure, seenBy,
+    ...run, player, device: nextDevice, cameras, guards, elapsed, phase, exposure, seenBy,
     ghost: run.ghost && !seenBy, gems, loot: run.loot + run.gems.length - gems.length,
     angle: moved ? Math.atan2(input.y, input.x) : run.angle,
     travel: run.travel + moved, moving: moved > 0, sneaking: input.sneak,

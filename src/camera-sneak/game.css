@@ -166,11 +166,18 @@ h2 { font: italic 1000 clamp(24px, 4.5cqw, 52px)/1 system-ui, sans-serif; text-t
 }
 @media (max-width: 650px) and (orientation: portrait) {
   main { width: 96vw }
-  header { height: auto; flex-wrap: wrap; row-gap: 12px; padding-bottom: 12px }
+  header {
+    height: auto;
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    row-gap: 12px;
+    padding-bottom: 12px;
+  }
   h1 { width: 51cqw; margin-right: auto }
-  #room { order: 2; border: 0; padding: 0; margin-left: 0 }
-  #clock, #loot { order: 3; margin: 0; gap: 6px }
-  #clock { margin-left: 12px }
+  #room { grid-area: 2 / 1; border: 0; padding: 0; margin-left: 0 }
+  #clock, #loot { margin: 0; gap: 6px; justify-self: end }
+  #loot { grid-area: 2 / 2 }
+  #clock { grid-area: 2 / 3 / 3 / 5; margin-left: 8px }
   #meter { width: 32cqw }
   #overlay:not([hidden]) { position: fixed }
   #keys { display: none }
@@ -206,4 +213,47 @@ h2 { font: italic 1000 clamp(24px, 4.5cqw, 52px)/1 system-ui, sans-serif; text-t
 }
 @media (max-height: 500px) and (min-width: 651px) and (pointer: fine) {
   #keys span:nth-child(3) { display: none }
+}
+#remix {
+  display: flex;
+  gap: .6em;
+  aspect-ratio: auto;
+  width: auto;
+  color: #d8c7ff;
+  background: #262342;
+  border-color: #51456c;
+  font-size: .78em;
+  letter-spacing: .04em;
+  padding: 0 1em;
+  height: clamp(34px, 3.8cqw, 48px);
+  margin-right: 1.2cqw;
+}
+#tip { color: #6fdfff; margin-left: auto; white-space: nowrap }
+#tip.duct { color: #d3acff }
+footer:has(#best:not([hidden])):has(#tip:not([hidden])) #keys kbd:nth-child(2) { display: none }
+@container (max-width: 955px) {
+  #remix { font-size: 14px; padding: 0 .6em; margin-right: 0 }
+  #remix span, #keys kbd:nth-child(2) { display: none }
+  footer:has(#best:not([hidden])):has(#tip:not([hidden])) #keys span:last-child { display: none }
+}
+@container (max-width: 710px) {
+  #keys span:last-child { display: none }
+  footer:has(#best:not([hidden])):has(#tip:not([hidden])) #keys { display: none }
+}
+@container (max-width: 450px) {
+  footer:has(#tip:not([hidden])) #best { display: none }
+}
+@container (max-width: 520px) {
+  #room #name { display: none }
+  #tip { font-size: 10px }
+  #meter { width: 16cqw }
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  #room #name { display: block }
+  #remix, #sound, #pause { justify-self: end }
+  #risk { font-size: 10px }
+  #best[hidden] + #tip { margin-left: 0 }
+}
+@media (min-width: 410px) and (max-width: 650px) and (orientation: portrait) {
+  #remix span { display: inline }
 }

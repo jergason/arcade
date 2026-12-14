@@ -1,6 +1,6 @@
 import type { Run } from './run';
 import { rooms, type Route } from './procgen';
-import { GEMS } from './constants';
+import { GEMS, TILE } from './constants';
 
 export const SAMPLE_RATE = 10;
 const MAX_SAMPLES = SAMPLE_RATE * 180;
@@ -17,6 +17,11 @@ export interface Best {
 
 const key = (level: number) => 'camera-sneak-v2-' + level;
 const records = new Map<number, Best>();
+// Bump this key if generation changes the layout or timing of existing seeds.
+const remixKey = 'camera-sneak-remix-v1';
+const historySize = 12;
+const mixes = new Map<string, Best>();
+const id = (route: Extract<Route, { mode: 'remix' }>) => route.seed + '/' + route.level;
 
 export const loadRecords = () => {
   for (let level = 1; level <= rooms.length; level++) {
@@ -25,9 +30,15 @@ export const loadRecords = () => {
       if (record && Number.isFinite(record.time) && Array.isArray(record.trace)) records.set(level, record);
     } catch { /* Keep session records if storage is unavailable. */ }
   }
+  try {
+    const recent = JSON.parse(window.localStorage.getItem(remixKey) ?? '[]');
+    for (const [key, record] of recent.slice(-historySize)) {
+      if (typeof key === 'string' && Number.isFinite(record.time) && Array.isArray(record.trace)) mixes.set(key, record);
+    }
+  } catch { /* Keep session records if storage is unavailable. */ }
 };
 
-export const bestFor = (route: Route) => route.mode === 'campaign' ? records.get(route.level) : undefined;
+export const bestFor = (route: Route) => route.mode === 'campaign' ? records.get(route.level) : mixes.get(id(route));
 
 export const sample = (trace: Trace, run: Run) => {
   if (trace.length > MAX_SAMPLES || run.elapsed * SAMPLE_RATE + 1e-7 < trace.length) return;
@@ -42,6 +53,8 @@ export const pacer = (trace: Trace, time: number) => {
   if (!a || !b) return null;
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
+  // Hide the runner in transit instead of interpolating across a vent jump.
+  if (Math.hypot(dx, dy) > TILE) return null;
   return {
     x: a[0] + dx * (frame - index),
     y: a[1] + dy * (frame - index),
@@ -51,7 +64,7 @@ export const pacer = (trace: Trace, time: number) => {
 };
 
 export const saveRecord = (run: Run, trace: Trace) => {
-  if (run.phase !== 'won' || run.route.mode !== 'campaign') return;
+  if (run.phase !== 'won') return;
   const prev = bestFor(run.route);
   const faster = !prev || run.elapsed < prev.time;
   const record: Best = {
@@ -60,6 +73,14 @@ export const saveRecord = (run: Run, trace: Trace) => {
     perfect: !!prev?.perfect || (run.ghost && run.loot === GEMS),
     trace: faster ? (trace.length > MAX_SAMPLES ? [] : trace) : prev.trace,
   };
-  records.set(run.route.level, record);
-  try { window.localStorage.setItem(key(run.route.level), JSON.stringify(record)); } catch { /* Session only. */ }
+  if (run.route.mode === 'campaign') {
+    records.set(run.route.level, record);
+    try { window.localStorage.setItem(key(run.route.level), JSON.stringify(record)); } catch { /* Session only. */ }
+  } else {
+    const room = id(run.route);
+    mixes.delete(room);
+    mixes.set(room, record);
+    if (mixes.size > historySize) mixes.delete(mixes.keys().next().value!);
+    try { window.localStorage.setItem(remixKey, JSON.stringify([...mixes])); } catch { /* Session only. */ }
+  }
 };

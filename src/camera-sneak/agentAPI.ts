@@ -1,6 +1,6 @@
-import { patrol } from './run';
+import { patrol, type Run } from './run';
 import { isPointInCone, nearestConeDistance } from './vision';
-import { TILE, COLS, ROWS, STEP } from './constants';
+import { TILE, COLS, ROWS, STEP, SNEAK_RANGE } from './constants';
 import type { CameraState, GuardState, TileType } from './types';
 
 // --- agent input (GameScene reads these) ---
@@ -135,10 +135,13 @@ export const initAgentMode = (scene: {
     if (!s) return false;
     const dt = agentInput.fixedDt / 1000;
 
-    for (const cam of s.cameras) {
+    for (const [i, cam] of s.cameras.entries()) {
       const time = cam.time + dt * cam.speed * ticksAhead;
       const currentAngle = cam.baseAngle + Math.sin(time) * cam.sweep;
-      if (isPointInCone(currentGrid, px, py, { ...cam, currentAngle })) return false;
+      const restored = s.device.kind === 'blackout' && s.device.linked.includes(i) &&
+        s.elapsed + dt * ticksAhead >= s.device.until;
+      const range = restored ? cam.fullRange * (s.player.sneaking ? SNEAK_RANGE : 1) : cam.range;
+      if (isPointInCone(currentGrid, px, py, { ...cam, range, currentAngle })) return false;
     }
     for (const source of visionSources) {
       if (!('waypoints' in source)) continue;
@@ -161,6 +164,7 @@ export const initAgentMode = (scene: {
 // --- state push (called by GameScene each frame) ---
 
 export const updateAgentState = (state: {
+  route: Run['route']; device: Run['device']; room: Run['room'];
   playerX: number; playerY: number; playerAngle: number;
   sneaking: boolean; moving: boolean;
   cams: CameraState[]; guards: GuardState[];
@@ -181,7 +185,11 @@ export const updateAgentState = (state: {
       tileCol: Math.floor(state.playerX / TILE),
       tileRow: Math.floor(state.playerY / TILE),
     },
-    cameras: state.cams.map(c => ({
+    route: state.route,
+    device: state.device,
+    roomName: state.room.name,
+    cameras: state.cams.map((c, i) => ({
+      fullRange: state.room.cameras[i].range,
       x: c.x, y: c.y, angle: c.currentAngle,
       detected: c.detected, range: c.range, halfAngle: c.halfAngle,
       // oscillation params for prediction
@@ -248,6 +256,9 @@ const renderAscii = (): string => {
 
       const cx = c * TILE + TILE / 2;
       const cy = r * TILE + TILE / 2;
+      const { pad, landing, kind } = state.device;
+      if (pad?.x === cx && pad.y === cy) { line += kind === 'duct' ? '>' : '+'; continue; }
+      if (landing?.x === cx && landing.y === cy) { line += '='; continue; }
       if (state.gems.some((g: {x: number; y: number}) => g.x === cx && g.y === cy)) { line += '*'; continue; }
       const count = visionSources.filter(s => isPointInCone(currentGrid, cx, cy, s)).length;
       line += count > 1 ? '!' : count ? '~' : ' ';

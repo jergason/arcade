@@ -12,14 +12,27 @@ The clock and patrols start with the first move. A ghost clear requires zero sig
 - R retries the same pattern. N advances after a win. Enter or Space activates the main result action.
 - Esc or P pauses. M toggles sound.
 
+## Remix
+
+The shuffle button starts a new seed. Retry keeps the same layout and timing. Next room advances within that seed. Copy the URL to share the exact room, for example `/camera-sneak/?mix=123&room=1`. The first four rooms of seed 123 demonstrate each choice.
+
+1. **Power Cut**. Slip behind the patrol and step on the blue switch to disable the two marked cameras for 4.5 seconds.
+2. **Bypass**. Sneak onto the purple arrows to take the one-way vent. Sprint across the pad to ignore it.
+3. **Watchtower**. Time the central camera pair or take the longer route past a guard.
+4. **Switchback**. Double back to the left exit. The patrol watches the shortcut across the partition. The outside bend holds a gem.
+
+Each room starts with a timed route that collects all three gems unseen. `remix.ts` builds the walls and cover around the crossings and sets camera phases from the planned arrival times. `quality.ts` seals inaccessible pockets and compares six candidates. It favors genuine detours, overlapping sweeps and a first crossing that requires timing even when crouched. The candidate count is fixed so the same link works on slower devices.
+
+When changing the generator, replay the planned route through `tick` and test shortcuts separately. A connected floor plan alone says little about whether a gap lasts long enough to cross. If the same seed now produces a different room, bump the Remix storage key in `records.ts`.
+
 ## Code
 
-- `procgen.ts` contains the six campaign maps. Each mount occupies a solid tile and its phase is specified in reading order. Remix uses a seed and room number to select a map, mirror it vertically and vary sweep periods and phases.
+- `procgen.ts` contains the six campaign maps. Each mount occupies a solid tile and its phase is specified in reading order.
 - `run.ts` advances a run with fixed 120 Hz ticks. `vision.ts` walks exact tile boundaries for sight and samples silhouette corners for rendering.
 - `GameScene.ts` drives the simulation, input, pause and retry flow. `render.ts` draws to a Phaser canvas texture. `scenery.ts` caches the room background. `art.ts` has the pixel drawing helpers.
 - `ui.ts`, `game.css` and `camera-sneak/index.html` handle the HUD and menus. `sound.ts` synthesizes cues with Web Audio.
-- `records.ts` keeps session records and tries to persist them in local storage. The fastest line is sampled at 10 Hz for up to three minutes. Longer clears still record the time and achievements.
-- `__tests__/run.test.ts` includes timed inputs for a perfect route in every room. Recheck these if changing geometry, movement or timings.
+- `records.ts` saves campaign records and the last 12 completed Remix rooms locally. The fastest line is sampled at 10 Hz for up to three minutes. Longer clears still record the time and achievements.
+- `__tests__/run.test.ts` includes timed inputs for a perfect route in every campaign room. `__tests__/remix.test.ts` checks generation, early and late crossings, shortcuts and replays.
 
 ## Browser playtests
 

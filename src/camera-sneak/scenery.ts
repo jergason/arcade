@@ -119,6 +119,10 @@ const lighting: Record<string, [string, string]> = {
   'Switchyard': ['#503429', '#ffae52'],
   'Cross Talk': ['#272961', '#6ba4ff'],
   Lockdown: ['#532341', '#ff81b2'],
+  'Power Cut': ['#143c55', '#4ce1ff'],
+  Bypass: ['#41265c', '#c09aff'],
+  Watchtower: ['#443034', '#ffb968'],
+  Switchback: ['#12473f', '#78f7b5'],
 };
 
 const light = (ctx: Pen, x: number, y: number, tint: string) => {

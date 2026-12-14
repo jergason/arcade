@@ -3,6 +3,7 @@ import { HEIGHT, WIDTH } from './constants';
 import type { CameraState, Point, VisionSource } from './types';
 import { buildConePolygon, radians, wallCorners } from './vision';
 import { pacer, type Trace } from './records';
+import { drawDevice } from './pads';
 import { scenery } from './scenery';
 import type { Run } from './run';
 
@@ -61,6 +62,8 @@ const gem = (ctx: Pen, point: Point, t: number) => {
 const exitGate = (ctx: Pen, point: Point, t: number) => {
   ctx.save();
   ctx.translate(point.x, point.y);
+  const left = point.x < WIDTH / 2;
+  if (left) ctx.scale(-1, 1);
   glow(ctx, 8, 0, 90, '#19edad52');
   rect(ctx, '#091926', 12, -40, 36, 80);
   rect(ctx, '#105057', 16, -32, 32, 64);
@@ -79,8 +82,9 @@ const exitGate = (ctx: Pen, point: Point, t: number) => {
   ctx.globalAlpha = 1;
   rect(ctx, '#081f29', -14, -68, 60, 24);
   rect(ctx, '#1c645c', -14, -68, 60, 2);
-  label(ctx, 'EXIT', 16, -63, '#65ffc2');
   glow(ctx, 20, -56, 50, '#21ef9e21');
+  if (left) ctx.scale(-1, 1);
+  label(ctx, 'EXIT', left ? -16 : 16, -63, '#65ffc2');
   ctx.restore();
 };
 
@@ -92,6 +96,13 @@ const camera = (ctx: Pen, cam: CameraState) => {
   rect(ctx, '#7491aa', -17, -9, 5, 18);
   rect(ctx, '#10192d', -13, -5, 14, 10);
   rect(ctx, '#52647c', -13, -3, 14, 6);
+  if (!cam.range) {
+    rect(ctx, '#0c182a', -10, -9, 20, 18);
+    rect(ctx, '#3c5870', -8, -7, 16, 14);
+    rect(ctx, '#63dbec', -5, -2, 10, 4);
+    ctx.restore();
+    return;
+  }
   ctx.rotate(radians(cam.currentAngle - cam.baseAngle));
   rect(ctx, '#070f20', -9, -11, 22, 22);
   rect(ctx, '#070f20', -11, -8, 30, 16);
@@ -231,14 +242,21 @@ export const renderer = (ctx: Pen, initial: Run) => {
   const { grid } = initial.room;
   const corners = wallCorners(grid);
   let previous = initial;
-  let sparks: (Point & { born: number })[] = [];
+  let sparks: (Point & { born: number; color: string })[] = [];
   let tracks: (Point & { born: number })[] = [];
   let endTime = 0;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   return (run: Run, t: number, rival: Trace) => {
     ctx.drawImage(background, 0, 0);
+    if (previous.device.kind === 'duct' && run.device.kind === 'none') {
+      const flash = { born: t, color: '#d4a1ff' };
+      sparks.push({ ...previous.device.pad, ...flash }, { ...previous.device.landing, ...flash });
+    }
+    if (previous.device.kind === 'relay' && run.device.kind === 'blackout') {
+      sparks.push({ ...previous.device.pad, born: t, color: '#58e2ff' });
+    }
     if (previous.gems !== run.gems && run.loot > previous.loot) {
-      sparks.push(...previous.gems.filter(g => !run.gems.includes(g)).map(g => ({ ...g, born: t })));
+      sparks.push(...previous.gems.filter(g => !run.gems.includes(g)).map(g => ({ ...g, born: t, color: '#ffdb44' })));
     }
     if (Math.floor(previous.travel / 14) < Math.floor(run.travel / 14) && !run.sneaking) {
       tracks.push({ ...run.player, born: t });
@@ -254,6 +272,7 @@ export const renderer = (ctx: Pen, initial: Run) => {
     exitGate(ctx, run.room.exit, t);
     const sources = [...run.cameras, ...run.guards];
     const paths = sources.map((s, index) => {
+      if (!s.range) return new Path2D();
       if (run.sneaking && index < run.cameras.length) {
         const full = { ...s, range: run.room.cameras[index].range };
         ctx.save();
@@ -280,6 +299,7 @@ export const renderer = (ctx: Pen, initial: Run) => {
         if (Math.hypot(a.x - b.x, a.y - b.y) < a.range + b.range) overlap(ctx, paths[i], paths[j], a);
       }
     });
+    drawDevice(ctx, run, t);
     run.gems.forEach(p => gem(ctx, p, t));
     run.cameras.forEach(cam => camera(ctx, cam));
     run.guards.forEach(g => {
@@ -287,7 +307,7 @@ export const renderer = (ctx: Pen, initial: Run) => {
       if (g.noiseTimer > 0) label(ctx, '!', g.x, g.y - 38, '#ffa13d');
     });
     sparks = sparks.filter(p => t - p.born < 0.38);
-    if (!reduced) sparks.forEach(p => flecks(ctx, p, (t - p.born) / 0.38, '#ffdb44'));
+    if (!reduced) sparks.forEach(p => flecks(ctx, p, (t - p.born) / 0.38, p.color));
     const best = pacer(rival, run.elapsed);
     if (best && Math.hypot(best.x - run.player.x, best.y - run.player.y) > 13) {
       ctx.save();

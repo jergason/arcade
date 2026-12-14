@@ -36,7 +36,7 @@ export const isPointInCone = (grid: Grid, px: number, py: number, cam: VisionSou
   const dx = px - cam.x;
   const dy = py - cam.y;
   const dist = Math.hypot(dx, dy);
-  if (dist > cam.range) return false;
+  if (cam.range === 0 || dist > cam.range) return false;
   const angle = bearing(dx, dy);
   return Math.abs(offset(angle - cam.currentAngle)) <= cam.halfAngle &&
     raycast(grid, cam, angle, dist) >= dist;
@@ -75,6 +75,7 @@ export const nearestConeDistance = (grid: Grid, px: number, py: number, cam: Vis
   const dx = px - cam.x;
   const dy = py - cam.y;
   const dist = Math.hypot(dx, dy);
+  if (!cam.range) return Infinity;
   const delta = offset(bearing(dx, dy) - cam.currentAngle);
   const angle = Math.max(-cam.halfAngle, Math.min(cam.halfAngle, delta));
   const gap = radians(delta - angle);

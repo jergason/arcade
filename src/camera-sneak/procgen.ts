@@ -1,5 +1,9 @@
-import type { CameraDef, GuardDef, Point, TileType } from './types';
-import { COLS, ROWS, TILE } from './constants';
+import type { CameraDef, GeneratedLevel, GuardDef, Point, TileType } from './types';
+import { center, COLS, TILE } from './constants';
+import { generateRemix } from './remix';
+
+export { center } from './constants';
+export type { GeneratedLevel } from './types';
 
 type Patrol = [col: number, row: number, endCol: number, endRow: number];
 
@@ -143,40 +147,13 @@ export const rooms: Room[] = [
 
 export type Route = { mode: 'campaign'; level: number } | { mode: 'remix'; level: number; seed: number };
 
-export interface GeneratedLevel {
-  name: string;
-  tiles: string[];
-  grid: TileType[][];
-  cameras: CameraDef[];
-  guards: GuardDef[];
-  gems: Point[];
-  start: Point;
-  exit: Point;
-}
-
-const mulberry32 = (seed: number) => () => {
-  seed = seed + 0x6D2B79F5 | 0;
-  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-  return ((t ^ t >>> 14) >>> 0) / 4294967296;
-};
-
 const mounts = new Map<string, [number, number, number]>([
   ['v', [0, 1, 90]], ['^', [0, -1, -90]], ['>', [1, 0, 0]], ['<', [-1, 0, 180]],
 ]);
-export const center = (col: number, row: number): Point => ({
-  x: (col + 0.5) * TILE, y: (row + 0.5) * TILE,
-});
-
 export const generateLevel = (route: Route): GeneratedLevel => {
-  const { level } = route;
-  const remix = route.mode === 'remix';
-  const rng = mulberry32((remix ? route.seed : 0) + level * 7919);
-  const room = rooms[remix ? Math.floor(rng() * rooms.length) : level - 1];
-  const flip = remix && rng() < 0.5;
-  const mirror = (row: number) => flip ? ROWS - 1 - row : row;
-  const rows = room.map.trim().split('\n');
-  const tiles = flip ? rows.reverse().map(line => line.replace(/[v^]/g, c => c === 'v' ? '^' : 'v')) : rows;
+  if (route.mode === 'remix') return generateRemix(route.seed, route.level);
+  const room = rooms[route.level - 1];
+  const tiles = room.map.trim().split('\n');
   const startRow = tiles.findIndex(line => line.includes('@'));
   const start = center(tiles[startRow].indexOf('@'), startRow);
   const cameras: CameraDef[] = [];
@@ -188,8 +165,7 @@ export const generateLevel = (route: Route): GeneratedLevel => {
     if (mount) {
       const [dc, dr, baseAngle] = mount;
       const narrow = dc !== 0;
-      const period = remix ? 5.2 + rng() * 2 : room.period;
-      // Keep the entrance safe through the entire cycle, even on remixes.
+      // Keep the entrance safe through the entire cycle, even at the extremes of the sweep.
       const x = (c + 0.5) * TILE + dc * (TILE / 2 + 2);
       const y = (r + 0.5) * TILE + dr * (TILE / 2 + 2);
       const safeRange = Math.hypot(x - start.x, y - start.y) - TILE / 2;
@@ -198,20 +174,20 @@ export const generateLevel = (route: Route): GeneratedLevel => {
         baseAngle, sweep: narrow ? 32 : 46,
         halfAngle: narrow ? 14 : 17,
         range: Math.min((narrow ? 6.6 : 8.5) * TILE, safeRange),
-        phase: remix ? rng() * 2 * Math.PI : room.phases[cameras.length],
-        speed: Math.PI * 2 / period,
+        phase: room.phases[cameras.length],
+        speed: Math.PI * 2 / room.period,
       });
     }
     return s === '.' || s === '*' ? 0 : 1;
   }));
   const guards = room.patrols.map<GuardDef>(([x, y, tx, ty]) => ({
-    waypoints: [{ col: x, row: mirror(y) }, { col: tx, row: mirror(ty) }],
+    waypoints: [{ col: x, row: y }, { col: tx, row: ty }],
     speed: 1.55, halfAngle: 26, range: TILE * 4.2, pauseTime: 0.75,
   }));
   const exitRow = tiles.findIndex(line => line.endsWith('E'));
   grid[exitRow][COLS - 2] = 3;
   return {
-    name: room.name, tiles, grid, cameras, guards, gems,
+    name: room.name, tiles, grid, cameras, guards, gems, feature: { kind: 'none' },
     start,
     exit: center(COLS - 2, exitRow),
   };

@@ -2,7 +2,7 @@ import { label, pixels } from './art';
 import { bestFor } from './records';
 import { GEMS } from './constants';
 import { rooms, type Route } from './procgen';
-import type { Run } from './run';
+import { POWER_SECONDS, type Run } from './run';
 
 export const element = (id: string) => document.getElementById(id)!;
 const setText = (id: string, text: string) => {
@@ -50,9 +50,35 @@ export const clock = (t: number) => {
   return pad(Math.floor(ticks / 600)) + ':' + pad(Math.floor(ticks / 10) % 60) + '.' + ticks % 10;
 };
 
+export const tip = (run: Run) => {
+  switch (run.device.kind) {
+    case 'relay': return '⚡ Cut power for ' + POWER_SECONDS + 's';
+    case 'blackout': return '⚡ Power off ' + (run.device.until - run.elapsed).toFixed(1) + 's';
+    case 'duct': return '» Sneak into vent';
+    case 'none': return '';
+  }
+};
+
+export const briefing = (run: Run) => {
+  switch (run.room.feature.kind) {
+    case 'relay': return 'Step on the blue switch to disable the two blue-marked cameras for ' + POWER_SECONDS + ' seconds.';
+    case 'duct': return 'Sneak onto the purple arrows to slip through the vent. The shortcut skips a gem.';
+    case 'none':
+      if (run.route.mode !== 'remix') return '';
+      return run.room.exit.x < run.room.start.x
+        ? 'Double back to the left exit. Cut through the patrol or go the long way for the far gem.'
+        : 'The patrol watches the long way around. Time the middle crossing for a faster escape.';
+  }
+};
+
 export const hud = (run: Run, racing: boolean) => {
   const { route, seenBy, exposure } = run;
   setText('level', (route.mode === 'remix' ? 'Mix ' : '') + pad(route.level));
+  const hint = tip(run);
+  const tipNode = element('tip');
+  if (tipNode.hidden !== !hint) tipNode.hidden = !hint;
+  if (tipNode.className !== run.device.kind) tipNode.className = run.device.kind;
+  setText('tip', hint);
   const best = bestFor(route);
   element('best').hidden = !best;
   if (best) setText('best', (racing ? 'Race ' : 'Best ') + clock(best.time));
@@ -73,7 +99,7 @@ export const hud = (run: Run, racing: boolean) => {
 export const finish = (run: Run) => {
   const prev = bestFor(run.route);
   const rank = run.ghost ? (run.loot === GEMS ? 'Perfect' : 'Ghost') : 'Escaped';
-  const best = run.route.mode === 'remix' ? '' : !prev || prev.time > run.elapsed ? '  ·  New best' : '  ·  Best ' + clock(prev.time);
+  const best = !prev || prev.time > run.elapsed ? '  ·  New best' : '  ·  Best ' + clock(prev.time);
   return { rank, result: clock(run.elapsed) + best + '\n' + run.loot + '/' + GEMS + ' gems' + (run.ghost ? '  ·  Unseen' : '') };
 };
 
@@ -108,4 +134,23 @@ export const stages = (run: Run, launch: (route: Route) => void, back: () => voi
     [...buttons, ['Back', back], ['Remix', () => launch(remix())]], true);
 };
 
-export const remix = (): Route => ({ mode: 'remix', level: 1, seed: Math.floor(Math.random() * 2 ** 32) });
+export const remix = (): Route => ({ mode: 'remix', level: 1, seed: Math.floor(Math.random() * 1_000_000) });
+
+export const initialRoute = (query: URLSearchParams): Route => {
+  const seed = query.get('mix');
+  if (!seed || !/^\d{1,9}$/.test(seed)) return { mode: 'campaign', level: 1 };
+  const level = Number(query.get('room'));
+  return { mode: 'remix', seed: Number(seed), level: Number.isSafeInteger(level) && level > 0 && level < 10000 ? level : 1 };
+};
+
+export const linkRoom = (route: Route) => {
+  const url = new URL(location.href);
+  if (route.mode === 'remix') {
+    url.searchParams.set('mix', String(route.seed));
+    url.searchParams.set('room', String(route.level));
+  } else {
+    url.searchParams.delete('mix');
+    url.searchParams.delete('room');
+  }
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
+};

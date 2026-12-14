@@ -1,6 +1,9 @@
-type Cue = 'gem' | 'alarm' | 'caught' | 'won' | 'retry' | 'clear';
+type Cue = 'gem' | 'alarm' | 'caught' | 'won' | 'retry' | 'clear' | 'duct' | 'blackout' | 'restore';
 
 const notes: Record<Cue, number[]> = {
+  duct: [880, 440, 990],
+  blackout: [659, 330, 165],
+  restore: [220, 440],
   gem: [880, 1320, 1760],
   alarm: [590, 750],
   caught: [392, 311, 247, 147],
