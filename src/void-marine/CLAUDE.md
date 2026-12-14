@@ -15,7 +15,7 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 - `main.ts` boots Phaser in Canvas mode. `TitleScene.ts` and `GameScene.ts` own scene transitions. The HTML entry point, `game.css`, `ui.ts`, and `touch.ts` provide the frame, buttons and input.
 - `run.ts` owns a sector's simulation. Call `Run.step(input)` once per fixed 60 Hz tick. Movement, collisions, timers and enemy patterns use game time. Input edges are consumed once. Only progress carries between sectors.
 - `levelgen.ts` assembles randomized sections, safe checkpoints, pickups and a boss arena from the themes in `levels.ts`. It accepts an optional random source for tests. Tile coordinates use grid units. Actors use pixel centers.
-- `boss.ts` controls all five boss patterns. Void Station picks one of three bosses. Lava Depths has rising lava and the Magma Wyrm. Ice Citadel has slippery footing, breakable ice walls and the Cryo Overlord.
+- `boss.ts` controls all five boss patterns. Void Station picks one of three bosses. Lava Depths has rising lava and the Magma Wyrm. Ice Citadel has slippery footing and falling icicles that chill on hit. Platforms provide cover until the Cryo Overlord arena, where breakable ice walls appear.
 - `render.ts` draws the world, HUD and overlays. `pixels.ts`, `scenery.ts`, `portrait.ts` and `textures.ts` generate art and lettering locally. The screen texture is reused across scenes.
 - `sfx.ts` synthesizes sound effects and the backing track using Web Audio.
 

@@ -1,5 +1,5 @@
 export type BossType = 'mech' | 'brute' | 'drone' | 'wyrm' | 'overlord';
-export type HazardType = 'lava' | null;
+export type HazardType = 'lava' | 'icicles' | null;
 
 export interface LevelDef {
   name: string;
@@ -42,7 +42,7 @@ export const LEVELS: LevelDef[] = [
     enemySpeedMult: 1.1,
     enemyShootMult: 0.7,
     slippery: true,
-    hazard: null,
+    hazard: 'icicles',
     bossPool: ['overlord'],
     levelWidth: 130,
     powerupX: null,

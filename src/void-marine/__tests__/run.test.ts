@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, GAME_W, MAX_HP, MAX_LIVES, TILE } from '../constants';
+import { FLOOR, GAME_W, MAX_HP, MAX_LIVES, PLAYER_SPEED, TILE } from '../constants';
 import { BOSS_HP, LEVELS, type BossType } from '../levels';
 import { randomSequence } from '../pixels';
 import { Run, newRun, type Input } from '../run';
@@ -134,6 +134,82 @@ describe('combat and recovery', () => {
     const end = run.time;
     advance(run, 300, { shoot: true });
     expect(run.time).toBe(end);
+  });
+});
+
+describe('Ice Citadel icicles', () => {
+  function exposed() {
+    const run = fresh(2);
+    run.enemies = [];
+    run.items = [];
+    run.player.x = 6 * TILE;
+    return run;
+  }
+
+  function waitForWave(run: Run, type: Run['icicles']['type']) {
+    for (let i = 0; i < 180 && run.icicles.type !== type; i++) advance(run, 1);
+    expect(run.icicles.type).toBe(type);
+  }
+
+  it('warns before falling, hits once and temporarily slows movement', () => {
+    const run = exposed();
+    waitForWave(run, 'warning');
+    waitForWave(run, 'falling');
+    expect(run.player.hp).toBe(MAX_HP);
+    for (let i = 0; i < 60 && !run.player.chill; i++) advance(run, 1);
+    expect(run.sounds).toContain('freeze');
+    expect(run.player.hp).toBe(MAX_HP - 1);
+    advance(run, 15, { axis: 1 });
+    expect(run.player.vx).toBeGreaterThan(0);
+    expect(run.player.vx).toBeLessThan(PLAYER_SPEED);
+    advance(run, 25, { axis: 1 });
+    expect(run.player.chill).toBe(0);
+    expect(run.player.vx).toBe(PLAYER_SPEED);
+    expect(run.player.hp).toBe(MAX_HP - 1);
+    expect(run.icicles.type).toBe('waiting');
+  });
+
+  it('lets the player leave a warned spot and take cover under a platform on the next wave', () => {
+    const run = exposed();
+    waitForWave(run, 'warning');
+    const x = run.player.x;
+    advance(run, 20, { axis: 1 });
+    expect(run.player.x).toBeGreaterThan(x + TILE);
+    expect(run.icicles).toMatchObject({
+      type: 'warning',
+      targets: expect.arrayContaining([{ x, y: FLOOR }]),
+    });
+    waitForWave(run, 'waiting');
+    waitForWave(run, 'warning');
+    expect(run.icicles).toMatchObject({
+      targets: expect.arrayContaining([{ x: run.player.x, y: 9 * TILE }]),
+    });
+    waitForWave(run, 'waiting');
+    expect(run.player.hp).toBe(MAX_HP);
+    expect(run.player.chill).toBe(0);
+  });
+
+  it.each(['shield', 'dash'] as const)('respects %s protection on contact', (protection) => {
+    const run = exposed();
+    run.icicles = { type: 'falling', y: FLOOR - 60, vy: 800, targets: [{ x: run.player.x, y: FLOOR }] };
+    if (protection === 'shield') run.player.shield = 1000;
+    advance(run, 1, { dash: protection === 'dash' });
+    expect(run.icicles.type).toBe('waiting');
+    expect(run.player.hp).toBe(MAX_HP);
+    expect(run.player.chill).toBe(0);
+  });
+
+  it('clears incoming ice on death and leaves the boss arena clear', () => {
+    const run = exposed();
+    run.player.hp = 1;
+    waitForWave(run, 'falling');
+    waitForWave(run, 'waiting');
+    expect(run.phase.type).toBe('respawning');
+    waitForWave(run, 'warning');
+    run.player.x = run.layout.bossArenaX + 110;
+    advance(run, 80);
+    expect(run.boss?.type).toBe('overlord');
+    expect(run.icicles.type).toBe('waiting');
   });
 });
 

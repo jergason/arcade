@@ -65,6 +65,10 @@ interface Shot extends Point {
   vy: number;
   kind: 'bolt' | HostileShot;
 }
+type IcicleWave =
+  | { type: 'waiting'; remaining: number }
+  | { type: 'warning'; remaining: number; targets: Point[] }
+  | { type: 'falling'; y: number; vy: number; targets: Point[] };
 interface Particle extends Point {
   vx: number;
   vy: number;
@@ -79,6 +83,8 @@ interface Caption extends Point {
 
 const dt = STEP / 1000;
 const halfHeight = 18;
+const icicleHalfHeight = 20;
+const nextWave = (): IcicleWave => ({ type: 'waiting', remaining: 1100 });
 const start = { x: 92, y: FLOOR - halfHeight };
 const near = (a: Point, b: Point, w: number, h: number) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
 const tick = (v: number) => Math.max(0, v - STEP);
@@ -116,6 +122,7 @@ export class Run {
   enemies: Enemy[];
   items: PowerupDef[];
   shots: Shot[] = [];
+  icicles = nextWave();
   particles: Particle[] = [];
   captions: Caption[] = [];
   sounds: Sound[] = [];
@@ -296,6 +303,7 @@ export class Run {
       this.sounds.push('death');
       this.phase = --this.progress.lives === 0 ? { type: 'lost' } : { type: 'respawning', remaining: 900 };
       this.shots = [];
+      this.icicles = nextWave();
       return;
     }
     this.sounds.push(source === 'ice' ? 'freeze' : 'playerHit');
@@ -440,6 +448,42 @@ export class Run {
     }
   }
 
+  private updateIcicles() {
+    const wave = this.icicles;
+    if (wave.type !== 'falling' && (wave.remaining -= STEP) > 0) return;
+    if (wave.type === 'waiting') {
+      // Leave the spawn safe and lock each drop to the first surface below it.
+      const startX = Math.max(5 * TILE, this.player.x);
+      const targets = [0, 6, 12]
+        .map((offset) => startX + offset * TILE)
+        .filter((x) => x < this.layout.bossArenaX)
+        .map((x) => {
+          const floors = this.surfaces.get(Math.floor(x / TILE));
+          return { x, y: floors ? Math.min(...floors) : GAME_H + 2 * icicleHalfHeight };
+        });
+      this.icicles = { type: 'warning', remaining: 600, targets };
+      return;
+    }
+    if (wave.type === 'warning') {
+      this.icicles = { type: 'falling', y: -icicleHalfHeight, vy: 180, targets: wave.targets };
+      return;
+    }
+    wave.vy += GRAVITY * dt;
+    wave.y += wave.vy * dt;
+    wave.targets = wave.targets.filter((target) => {
+      if (wave.y + icicleHalfHeight >= target.y) {
+        if (target.y <= FLOOR) this.burst(target, '#80eaff');
+        return false;
+      }
+      const ice = { x: target.x, y: wave.y };
+      if (!near(ice, this.player, 15, halfHeight + icicleHalfHeight)) return true;
+      this.burst(ice, '#80eaff');
+      this.damage('ice');
+      return false;
+    });
+    if (!wave.targets.length) this.icicles = nextWave();
+  }
+
   private resolveShot(s: Shot) {
     s.x += s.vx * dt;
     s.y += s.vy * dt;
@@ -478,6 +522,7 @@ export class Run {
     this.camera = arena;
     this.enemies = [];
     this.shots = [];
+    this.icicles = nextWave();
     this.items = [];
     this.caption({ x: arena + 380, y: 146 }, BOSS_NAMES[this.bossType], '#ff8e81');
     this.sounds.push('lavaWarn');
@@ -543,7 +588,10 @@ export class Run {
     this.camera = this.boss ? end : clamp(this.camera + (p.x - 264 - this.camera) * 0.125, 0, end);
     this.items = this.items.filter((item) => !this.collect(item));
     if (this.boss) this.battle(this.boss);
-    else this.updateEnemies();
+    else {
+      this.updateEnemies();
+      if (this.theme.hazard === 'icicles' && this.phase.type === 'playing') this.updateIcicles();
+    }
     if (this.phase.type !== 'playing') return;
     if (input.shoot) this.fire();
     const remaining = this.shots.filter((s) => this.phase.type === 'playing' && this.resolveShot(s));

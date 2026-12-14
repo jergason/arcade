@@ -39,10 +39,8 @@ describe('level definitions', () => {
     expect(LEVELS[2].powerupX).toBeNull();
   });
 
-  it('only level 2 has lava hazard', () => {
-    expect(LEVELS[0].hazard).toBeNull();
-    expect(LEVELS[1].hazard).toBe('lava');
-    expect(LEVELS[2].hazard).toBeNull();
+  it('reserves lava for Lava Depths and icicles for Ice Citadel', () => {
+    expect(LEVELS.map((level) => level.hazard)).toEqual([null, 'lava', 'icicles']);
   });
 
   it('only level 3 is slippery', () => {

@@ -68,6 +68,33 @@ function warning(c: Paint, x: number, y: number, t: number) {
   print(c, '!', x, y, t % 200 < 100 ? '#ff5c64' : gold, 2, 'center', true);
 }
 
+function drawIcicles(c: Paint, run: Run, sprite: HTMLCanvasElement) {
+  const { icicles: wave, time: t } = run;
+  if (wave.type === 'waiting') return;
+  for (const { x, y } of wave.targets) {
+    if (wave.type === 'warning') {
+      warning(c, x, 101, t);
+      polygon(c, '#98fffb', x - 9, 122, x + 9, 122, x, 130);
+      rect(c, '#64f8fa18', x - 10, 132, 20, y - 132);
+      for (let i = 0; i < 5; i++) {
+        const offset = (i / 5 + t / 700) % 1;
+        rect(c, '#abffff', x + (i % 2 ? 4 : -6), 132 + offset * (y - 138), 2, 5);
+      }
+    } else {
+      rect(c, '#79eeff66', x - 6, wave.y - 40, 3, 26);
+      rect(c, '#bcffffaa', x + 3, wave.y - 31, 2, 16);
+      drawSprite(c, sprite, x, wave.y);
+    }
+    for (const side of [-1, 1]) {
+      const edge = x + side * 20;
+      rect(c, ink, edge - 3, y - 12, 6, 12);
+      rect(c, ink, edge - side * 3 - 6, y - 6, 12, 6);
+      rect(c, gold, edge - 1, y - 10, 2, 8);
+      rect(c, gold, edge - side * 3 - 4, y - 4, 8, 2);
+    }
+  }
+}
+
 function hud(c: Paint, run: Run) {
   const { player: p, progress, boss: b } = run;
   const dark = '#0c0b24ed';
@@ -214,6 +241,7 @@ export function renderer(run: Run, reduceMotion: boolean) {
       drawSprite(c, sprites.enemies[e.type][e.flash ? 1 : 0], e.x, e.y + walk, e.dir);
       if (e.next < 390) warning(c, e.x, e.y - 40, t);
     }
+    drawIcicles(c, run, sprites.icicle);
     if (b && b.hp) {
       const strike = b.strike;
       if (strike.type !== 'ready') {
