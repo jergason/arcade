@@ -95,6 +95,9 @@ export class SFX {
   dash() {
     this._play(560, 0.18, 'sawtooth', 65, 0.075);
   }
+  dashReady() {
+    this._play(760, 0.085, 'sine', 1320, 0.055);
+  }
   crystal() {
     this._play(1350, 0.085, 'sine', 2100, 0.09);
   }

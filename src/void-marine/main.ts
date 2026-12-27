@@ -1,15 +1,25 @@
 /// <reference types="vite/client" />
 import Phaser from 'phaser';
-import { GAME_W, GAME_H } from './constants';
+import { GAME_W, GAME_H, feel } from './constants';
 import { TitleScene } from './TitleScene';
 import { GameScene } from './GameScene';
 import { setupControls } from './touch';
 import { sfx } from './sfx';
+import { effects } from './ui';
 
 setupControls();
 const cabinet = document.getElementById('cabinet')!;
 const sound = document.getElementById('sound')!;
 const fullscreen = document.getElementById('fullscreen')!;
+
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+effects.hidden = !feel.enabled;
+effects.title = 'Screen shake and flashes (V)';
+effects.setAttribute('aria-pressed', String(!motion.matches));
+effects.onclick = () => {
+  effects.setAttribute('aria-pressed', String(effects.getAttribute('aria-pressed') !== 'true'));
+  effects.blur();
+};
 
 function toggleButton(el: HTMLElement, active: boolean, label: string) {
   el.setAttribute('aria-pressed', String(active));
@@ -40,6 +50,7 @@ document.addEventListener('fullscreenchange', () => expand(!!document.fullscreen
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.code === 'KeyM') sound.click();
+  if (feel.enabled && e.code === 'KeyV') effects.click();
   if (e.code === 'KeyF') fullscreen.click();
 });
 new Phaser.Game({

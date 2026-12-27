@@ -1,11 +1,11 @@
-import { DASH_COOLDOWN, FLOOR, GAME_H, GAME_W, MAX_HP, TILE } from './constants';
+import { DASH_COOLDOWN, FLOOR, GAME_H, GAME_W, MAX_HP, TILE, feel } from './constants';
 import { BOSS_HP, BOSS_NAMES } from './levels';
 import { clamp } from './boss';
 import { layer, polygon, print, rect, type Paint } from './pixels';
 import { scenery } from './scenery';
 import { createTextures } from './textures';
 import type { Run } from './run';
-import { button } from './ui';
+import { button, effects } from './ui';
 
 const ink = '#100e29',
   gold = '#ffce60',
@@ -68,12 +68,12 @@ function warning(c: Paint, x: number, y: number, t: number) {
   print(c, '!', x, y, t % 200 < 100 ? '#ff5c64' : gold, 2, 'center', true);
 }
 
-function drawIcicles(c: Paint, run: Run, sprite: HTMLCanvasElement) {
+function drawIcicles(c: Paint, run: Run, sprite: HTMLCanvasElement, warningTime: number) {
   const { icicles: wave, time: t } = run;
   if (wave.type === 'waiting') return;
   for (const { x, y } of wave.targets) {
     if (wave.type === 'warning') {
-      warning(c, x, 101, t);
+      warning(c, x, 101, warningTime);
       polygon(c, '#98fffb', x - 9, 122, x + 9, 122, x, 130);
       rect(c, '#64f8fa18', x - 10, 132, 20, y - 132);
       for (let i = 0; i < 5; i++) {
@@ -178,7 +178,7 @@ function overlay(c: Paint, run: Run, paused: boolean) {
   print(c, 'QUIT TO TITLE', 400, 336, '#d3d0f2', 2, 'center');
 }
 
-export function renderer(run: Run, reduceMotion: boolean) {
+export function renderer(run: Run) {
   const sky = scenery(run.progress.level);
   const sprites = createTextures();
   const tiles = terrain(run.progress.level);
@@ -186,7 +186,10 @@ export function renderer(run: Run, reduceMotion: boolean) {
   return (c: Paint, paused: boolean) => {
     const { time: t, player: p, boss: b } = run;
     const camera = Math.round(run.camera);
-    const quake = !reduceMotion && run.shake > 0 ? Math.sin(t * 0.15) * run.shake * 0.018 : 0;
+    const shake = effects.getAttribute('aria-pressed') === 'true';
+    const flash = shake || !feel.enabled;
+    const warningTime = flash ? t : 0;
+    const quake = shake && run.shake > 0 ? Math.sin(t * 0.15) * run.shake * 0.018 : 0;
     sky(c, camera, t);
     c.save();
     c.translate(-camera + Math.round(quake), Math.round(-quake));
@@ -238,10 +241,10 @@ export function renderer(run: Run, reduceMotion: boolean) {
     for (const e of run.enemies) {
       if (e.x < camera - 30 || e.x > camera + 830) continue;
       const walk = e.type === 'grunt' ? Math.sin(t * 0.018) * 2 : 0;
-      drawSprite(c, sprites.enemies[e.type][e.flash ? 1 : 0], e.x, e.y + walk, e.dir);
-      if (e.next < 390) warning(c, e.x, e.y - 40, t);
+      drawSprite(c, sprites.enemies[e.type][flash && e.flash ? 1 : 0], e.x, e.y + walk, e.dir);
+      if (e.next < 390) warning(c, e.x, e.y - 40, warningTime);
     }
-    drawIcicles(c, run, sprites.icicle);
+    drawIcicles(c, run, sprites.icicle, warningTime);
     if (b && b.hp) {
       const strike = b.strike;
       if (strike.type !== 'ready') {
@@ -257,7 +260,7 @@ export function renderer(run: Run, reduceMotion: boolean) {
           const gap = Math.round((36 * strike.remaining) / 900);
           rect(c, warningColor, x - gap - 2, FLOOR - 5, 4, 5);
           rect(c, warningColor, x + gap - 2, FLOOR - 5, 4, 5);
-          warning(c, x, 105, t);
+          warning(c, x, 105, warningTime);
         } else {
           rect(c, warningColor, x - 37, 60, 74, FLOOR - 60);
           rect(c, cold ? '#a4fdff' : '#ffcc49', x - 28, 60, 56, FLOOR - 60);
@@ -269,13 +272,13 @@ export function renderer(run: Run, reduceMotion: boolean) {
       }
       drawSprite(
         c,
-        sprites.bosses[b.type][b.flash ? 1 : 0],
+        sprites.bosses[b.type][flash && b.flash ? 1 : 0],
         b.x,
         b.y,
         b.type === 'wyrm' && p.x > b.x ? -1 : 1,
         4,
       );
-      if (b.next < 395) warning(c, b.x, b.y - b.ry - 24, t);
+      if (b.next < 395) warning(c, b.x, b.y - b.ry - 24, warningTime);
       for (const wall of b.walls) {
         for (let j = 0; j < 3; j++) {
           const y = FLOOR - TILE * (j + 1);
@@ -294,11 +297,21 @@ export function renderer(run: Run, reduceMotion: boolean) {
           drawSprite(c, sprites.player[frame], p.x - 15 * i * p.facing, p.y, p.facing);
         }
       }
-      c.globalAlpha = p.shield && t % 125 < 54 ? 0.42 : 1;
+      const shieldAlpha = flash ? (t % 125 < 54 ? 0.42 : 1) : 0.7;
+      c.globalAlpha = p.shield ? shieldAlpha : 1;
       drawSprite(c, sprites.player[frame], p.x, p.y - 1, p.facing);
       c.globalAlpha = 1;
       if (p.chill) rect(c, '#75dbff66', p.x - 16, p.y - 19, 32, 36);
-      if (p.reload > 96) {
+      if (feel.enabled && !p.dash && (p.cooldown || p.dashReadyMs)) {
+        const y = p.y + 20;
+        rect(c, ink, p.x - 13, y, 26, 6);
+        rect(c, '#49426f', p.x - 11, y + 2, 22, 2);
+        rect(c, mint, p.x - 11, y + 2, 22 * (1 - p.cooldown / DASH_COOLDOWN), 2);
+        if (p.dashReadyMs) {
+          for (const side of [-1, 1]) rect(c, mint, p.x + side * 13 - 1, y, 2, 6);
+        }
+      }
+      if (flash && p.reload > 96) {
         rect(c, gold, p.x + p.facing * 28 - 4, p.y - 11, 8, 16);
         rect(c, white, p.x + p.facing * 29 - 8, p.y - 6, 16, 6);
       }

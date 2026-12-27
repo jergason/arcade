@@ -16,17 +16,19 @@ import {
   STEP,
   DASH_TIME,
   DASH_COOLDOWN,
+  feel,
 } from './constants';
 import { generateLevel, type Point, type EnemyDef, type PowerupDef } from './levelgen';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
 import { aim, clamp, makeBoss, updateBoss, type Boss, type HostileShot } from './boss';
 
 export interface Input {
-  axis: number;
+  axis: -1 | 0 | 1;
   jump: boolean;
   held: boolean;
   dash: boolean;
   shoot: boolean;
+  shootHeld: boolean;
 }
 export interface Progress {
   level: number;
@@ -41,6 +43,7 @@ type Phase =
 type Sound =
   | 'jump'
   | 'dash'
+  | 'dashReady'
   | 'shoot'
   | 'hit'
   | 'enemyDie'
@@ -90,6 +93,13 @@ const near = (a: Point, b: Point, w: number, h: number) => Math.abs(a.x - b.x) <
 const tick = (v: number) => Math.max(0, v - STEP);
 const sign = (v: number) => (v < 0 ? -1 : 1);
 
+function acceleration(vx: number, axis: number, onIce: boolean) {
+  if (onIce) return axis ? 1420 : 860;
+  if (!feel.enabled) return feel.runAccelPxPerSec2;
+  if (!axis) return feel.brakePxPerSec2;
+  return axis * vx < 0 ? feel.turnAccelPxPerSec2 : feel.runAccelPxPerSec2;
+}
+
 export function newRun(level = 0): Progress {
   return { level, score: 0, kills: 0, lives: MAX_LIVES, doubleJump: level > 0 };
 }
@@ -113,6 +123,7 @@ export class Run {
     airJump: false,
     dash: 0,
     cooldown: 0,
+    dashReadyMs: 0,
     reload: 0,
     spread: 0,
     shield: 0,
@@ -136,6 +147,7 @@ export class Run {
   checkpoint = start.x;
   private safe = start.x;
   private dashHit = false;
+  private queuedAction: { type: 'dash' | 'shoot'; untilMs: number } | null = null;
 
   constructor(
     readonly progress: Progress,
@@ -199,44 +211,88 @@ export class Run {
     return this.surfaces.get(Math.floor(x / TILE))?.includes(FLOOR);
   }
 
+  clearBufferedInput() {
+    if (!feel.enabled) return;
+    this.player.buffer = 0;
+    this.queuedAction = null;
+  }
+
+  // Only a fresh press can replace the pending action. Auto-fire never queues a parting shot.
+  private bufferAction(input: Input) {
+    if (!feel.enabled) return;
+    if (input.dash) this.queuedAction = { type: 'dash', untilMs: this.time + feel.dashBufferMs };
+    else if (input.shoot) this.queuedAction = { type: 'shoot', untilMs: this.time + feel.fireBufferMs };
+    else if (this.queuedAction && this.time > this.queuedAction.untilMs) this.queuedAction = null;
+  }
+
+  private jump() {
+    const p = this.player;
+    if (!p.grounded && !p.grace) {
+      this.burst({ x: p.x, y: p.y + 16 }, '#42cdff');
+      p.airJump = false;
+    }
+    p.grounded = false;
+    p.vy = JUMP_VEL;
+    p.grace = p.buffer = 0;
+    this.sounds.push('jump');
+  }
+
+  private land(floor: number, held: boolean) {
+    const p = this.player;
+    p.y = floor - halfHeight;
+    p.vy = 0;
+    p.grounded = true;
+    p.airJump = this.progress.doubleJump;
+    if (feel.enabled && p.buffer && !p.dash) {
+      this.jump();
+      if (!held) p.vy = feel.shortHopVelocityPxPerSec;
+    }
+  }
+
+  private updateDash(input: Input) {
+    const p = this.player;
+    p.dash = tick(p.dash);
+    const recharging = p.cooldown > 0;
+    p.cooldown = tick(p.cooldown);
+    // Floating point residue shouldn't cost another tick on a one-second cooldown.
+    if (feel.enabled && p.cooldown < 1e-6) p.cooldown = 0;
+    p.dashReadyMs = tick(p.dashReadyMs);
+    if (input.axis && !p.dash) p.facing = input.axis;
+    if ((input.dash || this.queuedAction?.type === 'dash') && !p.cooldown) {
+      this.queuedAction = null;
+      this.dashHit = false;
+      p.dash = DASH_TIME;
+      p.cooldown = DASH_COOLDOWN;
+      p.dashReadyMs = 0;
+      p.chill = 0;
+      this.sounds.push('dash');
+      this.burst(p, '#4effee', 6);
+    } else if (feel.enabled && recharging && !p.cooldown) {
+      p.dashReadyMs = feel.dashReadyCueMs;
+      this.sounds.push('dashReady');
+    }
+  }
+
   private move(input: Input) {
     const p = this.player;
     p.shield = tick(p.shield);
     p.chill = tick(p.chill);
     p.reload = tick(p.reload);
     p.spread = tick(p.spread);
-    p.dash = tick(p.dash);
-    p.cooldown = tick(p.cooldown);
     p.buffer = input.jump ? JUMP_BUFFER : tick(p.buffer);
     p.grace = p.grounded ? COYOTE_TIME : tick(p.grace);
+    this.updateDash(input);
 
-    if (input.axis && !p.dash) p.facing = input.axis;
-    if (input.dash && !p.cooldown) {
-      this.dashHit = false;
-      p.dash = DASH_TIME;
-      p.cooldown = DASH_COOLDOWN;
-      p.chill = 0;
-      this.sounds.push('dash');
-      this.burst(p, '#4effee', 6);
-    }
     if (p.dash) {
       p.vx = 770 * p.facing;
       p.vy = 0;
     } else {
       const target = input.axis * PLAYER_SPEED * (p.chill ? 0.64 : 1);
-      const accel = this.theme.slippery && p.grounded ? (input.axis ? 1420 : 860) : 3300;
       p.vx = clamp(p.vx, -PLAYER_SPEED, PLAYER_SPEED);
+      const accel = acceleration(p.vx, input.axis, this.theme.slippery && p.grounded);
       p.vx += clamp(target - p.vx, -accel * dt, accel * dt);
-      if (p.buffer && (p.grace || p.airJump)) {
-        if (!p.grace) {
-          this.burst({ x: p.x, y: p.y + 16 }, '#42cdff');
-          p.airJump = false;
-        }
-        p.vy = JUMP_VEL;
-        p.grace = p.buffer = 0;
-        this.sounds.push('jump');
-      }
-      if (!input.held && !input.jump && p.vy < -336) p.vy = -336;
+      if (p.buffer && (p.grace || p.airJump)) this.jump();
+      if (!input.held && !input.jump) p.vy = Math.max(p.vy, feel.shortHopVelocityPxPerSec);
       p.vy += GRAVITY * dt;
     }
     const minX = this.boss ? this.layout.bossArenaX + 12 : 12;
@@ -251,10 +307,7 @@ export class Run {
         p.x = wall.x + 26 * sign(p.x - wall.x);
         p.vx = 0;
       } else if (feet + p.vy * dt >= FLOOR - 96) {
-        p.y = FLOOR - 96 - halfHeight;
-        p.vy = 0;
-        p.airJump = this.progress.doubleJump;
-        p.grounded = true;
+        this.land(FLOOR - 96, input.held);
         return;
       }
     }
@@ -268,10 +321,7 @@ export class Run {
         const floor = floors?.find((y) => feet <= y && p.y + halfHeight >= y);
         if (floor === undefined) continue;
         if (p.vy > 435) this.burst({ x: p.x, y: floor - 2 }, '#958bd1', 4);
-        p.y = floor - halfHeight;
-        p.vy = 0;
-        p.grounded = true;
-        p.airJump = this.progress.doubleJump;
+        this.land(floor, input.held);
         if (floor === FLOOR && [-108, -54, 0, 54, 108].every((dx) => this.groundAt(p.x + dx)))
           this.safe = p.x;
         break;
@@ -299,6 +349,7 @@ export class Run {
     this.combo = this.chain = 0;
     this.burst(p, '#ff6872');
     p.hp--;
+    if (!p.hp || source === 'pit') this.clearBufferedInput();
     if (p.hp === 0) {
       this.sounds.push('death');
       this.phase = --this.progress.lives === 0 ? { type: 'lost' } : { type: 'respawning', remaining: 900 };
@@ -327,6 +378,7 @@ export class Run {
       vy: 0,
       dash: 0,
       cooldown: 0,
+      dashReadyMs: 0,
       buffer: 0,
       shield: 2100,
       chill: 0,
@@ -376,6 +428,7 @@ export class Run {
   private fire() {
     const p = this.player;
     if (p.reload || p.dash) return;
+    if (this.queuedAction?.type === 'shoot') this.queuedAction = null;
     const muzzle = { x: p.x + p.facing * 18, y: p.y - 2 };
     // Snap to the nearest visible target ahead. Elevated enemies still reward
     // jumping for a clear shot. Flying bosses get a wider aiming cone.
@@ -515,6 +568,15 @@ export class Run {
     return false;
   }
 
+  private followPlayer() {
+    const end = this.layout.bossArenaX;
+    const toGate = end + feel.arenaEntryPx - this.player.x;
+    if (toGate <= 0) return this.enterArena();
+    // Close the distance to the arena in step with the player, even during a dash.
+    const left = feel.enabled ? Math.max(0, end - toGate * feel.arenaPanRatio) : 0;
+    this.camera = clamp(this.camera + (this.player.x - 264 - this.camera) * 0.125, left, end);
+  }
+
   enterArena() {
     const arena = this.layout.bossArenaX;
     this.checkpoint = arena + 110;
@@ -580,12 +642,10 @@ export class Run {
     }
     this.chain = tick(this.chain);
     if (!this.chain) this.combo = 0;
+    this.bufferAction(input);
     this.move(input);
     if (this.phase.type !== 'playing') return;
-    const p = this.player;
-    const end = this.layout.bossArenaX;
-    if (p.x >= end + 56 && !this.boss) this.enterArena();
-    this.camera = this.boss ? end : clamp(this.camera + (p.x - 264 - this.camera) * 0.125, 0, end);
+    if (!this.boss) this.followPlayer();
     this.items = this.items.filter((item) => !this.collect(item));
     if (this.boss) this.battle(this.boss);
     else {
@@ -593,12 +653,13 @@ export class Run {
       if (this.theme.hazard === 'icicles' && this.phase.type === 'playing') this.updateIcicles();
     }
     if (this.phase.type !== 'playing') return;
-    if (input.shoot) this.fire();
+    if (input.shoot || input.shootHeld || this.queuedAction?.type === 'shoot') this.fire();
     const remaining = this.shots.filter((s) => this.phase.type === 'playing' && this.resolveShot(s));
     if (this.phase.type !== 'playing') return;
     this.shots = remaining;
     this.enemies = this.enemies.filter((e) => e.hp > 0);
     if (this.boss && !this.boss.hp && this.phase.type === 'playing') {
+      this.clearBufferedInput();
       this.phase = { type: 'clearing', remaining: 850 };
       this.shots = [];
       this.shake = 260;

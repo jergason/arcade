@@ -5,6 +5,7 @@ import { polygon, print, rect, type Paint } from './pixels';
 export const primary = document.getElementById('primary') as HTMLButtonElement;
 export const secondary = document.getElementById('secondary') as HTMLButtonElement;
 export const pause = document.getElementById('pause') as HTMLButtonElement;
+export const effects = document.getElementById('effects') as HTMLButtonElement;
 
 export function surface(scene: Phaser.Scene) {
   const texture = scene.textures.exists('screen')

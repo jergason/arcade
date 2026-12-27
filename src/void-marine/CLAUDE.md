@@ -6,8 +6,8 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 
 - Move with A/D or Left/Right. Jump with W or Up. Hold for height and press again for a double jump after collecting the upgrade.
 - Hold Space to shoot. Shift or X dashes through enemies and projectiles. Defeating an enemy with a dash immediately recharges it.
-- Escape or P pauses. M toggles audio. F toggles fullscreen. Use Enter to start, resume, continue, or play again. R also works on end screens.
-- On touchscreens, use the on-screen controls. The game pauses on focus loss.
+- Escape or P pauses. M toggles audio. F toggles fullscreen. V or the FX button toggles screen shake and flashes, which start disabled if the system requests reduced motion. Use Enter to start, resume, continue, or play again. R also works on end screens.
+- On touchscreens, slide between the arrows to reverse while holding Fire. The game pauses on focus loss.
 - In development builds only, 1/2/3 on the title screen start a practice sector. B jumps to the current sector's boss. Practice runs don't update the local high score.
 
 ## Architecture
@@ -20,5 +20,7 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 - `sfx.ts` synthesizes sound effects and the backing track using Web Audio.
 
 ## Verification
+
+Compare `/void-marine/` with `/void-marine/?feel=off` for the original behavior. Run right and press left before releasing right. Dash through the first grunt and tap dash again just before the trail ends. The newest dash or fire press waits up to `feel.dashBufferMs` or `feel.fireBufferMs` in `constants.ts`. Shorten the window if an action feels late, or lengthen it if quick taps get lost.
 
 Run `pnpm test` for movement, combat, death, terrain and boss regressions. Run `pnpm build` for the production bundle. Browser checks should include keyboard and touch input, focus loss, pause, scene transitions, and replay.

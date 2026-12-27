@@ -15,3 +15,17 @@ export const COYOTE_TIME = 100;
 export const JUMP_BUFFER = 125;
 export const DASH_TIME = 150;
 export const DASH_COOLDOWN = 1000;
+
+// Open /void-marine/?feel=off to compare with the original controls and camera.
+export const feel = {
+  enabled: new URLSearchParams(globalThis.location?.search).get('feel') !== 'off',
+  runAccelPxPerSec2: 3300,
+  brakePxPerSec2: 5100,
+  turnAccelPxPerSec2: 7400,
+  shortHopVelocityPxPerSec: -336,
+  dashBufferMs: 110,
+  fireBufferMs: 85,
+  dashReadyCueMs: 220,
+  arenaEntryPx: 56,
+  arenaPanRatio: 1.45,
+};

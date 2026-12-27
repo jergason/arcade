@@ -14,7 +14,7 @@ export class GameScene extends Phaser.Scene {
   create(data: { progress: Progress; practice: boolean }) {
     const c = surface(this);
     const run = new Run(data.progress);
-    const draw = renderer(run, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const draw = renderer(run);
     let elapsed = 0;
     let paused = false;
     let practice = data.practice;
@@ -55,6 +55,7 @@ export class GameScene extends Phaser.Scene {
     function setPaused(value: boolean) {
       if (finished() || paused === value) return;
       paused = value;
+      run.clearBufferedInput();
       syncButtons();
       draw(c, paused);
     }

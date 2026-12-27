@@ -92,6 +92,13 @@ kbd,
   height: 34px;
   width: 38px;
 }
+#effects {
+  font-weight: bold;
+}
+#effects[aria-pressed='false'] {
+  color: #a9a4c8;
+  text-decoration: line-through 2px;
+}
 .actions svg {
   width: 19px;
   height: 19px;

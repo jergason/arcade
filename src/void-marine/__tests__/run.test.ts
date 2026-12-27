@@ -1,16 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, GAME_W, MAX_HP, MAX_LIVES, PLAYER_SPEED, TILE } from '../constants';
+import {
+  DASH_COOLDOWN, FLOOR, GAME_H, GAME_W, JUMP_VEL, MAX_HP, MAX_LIVES, PLAYER_SPEED, STEP, TILE, feel,
+} from '../constants';
 import { BOSS_HP, LEVELS, type BossType } from '../levels';
 import { randomSequence } from '../pixels';
 import { Run, newRun, type Input } from '../run';
+import { movementAxis } from '../touch';
 
-const idle: Input = { axis: 0, held: false, jump: false, shoot: false, dash: false };
+const idle: Input = { axis: 0, held: false, jump: false, shoot: false, shootHeld: false, dash: false };
 function advance(run: Run, frames: number, input: Partial<Input> = {}) {
   for (let i = 0; i < frames; i++) run.step({ ...idle, ...input });
 }
 const fresh = (level = 0) => new Run(newRun(level), randomSequence(93));
 
 describe('movement', () => {
+  it('uses the newest held direction and falls back on release, including mixed controls', () => {
+    expect(movementAxis(['right', 'left', 'shoot', 'right'])).toBe(1);
+    expect(movementAxis(['right', 'left', 'shoot'])).toBe(-1);
+    expect(movementAxis(['right', 'shoot'])).toBe(1);
+    expect(movementAxis(['shoot'])).toBe(0);
+  });
+
+  it('turns within two ticks and brakes within three, but still slides on ice', () => {
+    const run = fresh(),
+      ice = fresh(2);
+    for (const r of [run, ice]) {
+      advance(r, 12, { axis: 1 });
+      expect(r.player.vx).toBe(PLAYER_SPEED);
+      advance(r, 2, { axis: -1 });
+    }
+    expect(run.player.vx).toBeLessThan(0);
+    expect(ice.player.vx).toBeGreaterThan(0);
+    for (const r of [run, ice]) {
+      advance(r, 12, { axis: 1 });
+      advance(r, 3);
+    }
+    expect(run.player.vx).toBe(0);
+    expect(ice.player.vx).toBeGreaterThan(0);
+  });
+
   it('starts on solid ground with a bounded camera and no incoming damage', () => {
     for (const index of LEVELS.keys()) {
       const run = fresh(index);
@@ -81,6 +109,102 @@ describe('movement', () => {
         expect(run.boss).not.toBeNull();
         expect(run.player.hp).toBe(MAX_HP);
       }
+  });
+});
+
+describe('input timing', () => {
+  it.each([[5, true], [6, false]] as const)('checks coyote time %i ticks past the ledge', (ticks, allowed) => {
+    const run = fresh();
+    run.enemies = [];
+    for (let i = 0; i < 140 && run.player.grounded; i++) advance(run, 1, { axis: 1 });
+    expect(run.player.grounded).toBe(false);
+    advance(run, ticks - 1, { axis: 1 });
+    advance(run, 1, { jump: true, axis: 1 });
+    expect(run.sounds.includes('jump')).toBe(allowed);
+  });
+
+  it.each([
+    { height: 50, ticks: 8, held: true, vy: JUMP_VEL },
+    { height: 50, ticks: 8, held: false, vy: feel.shortHopVelocityPxPerSec },
+    { height: 58, ticks: 9, held: true, vy: 0 },
+  ])('checks the jump buffer on landing after $ticks ticks, held=$held', ({ height, ticks, held, vy }) => {
+    const run = fresh();
+    Object.assign(run.player, { y: FLOOR - 18 - height, vy: 300, grounded: false, grace: 0 });
+    advance(run, 1, { jump: true, held });
+    advance(run, ticks - 1, { held });
+    expect(run.player.y).toBe(FLOOR - 18);
+    expect(run.player.vy).toBe(vy);
+    expect(run.sounds).toEqual(vy ? ['jump'] : []);
+    expect(run.player.buffer).toBe(0);
+    advance(run, 60, { held });
+    expect(run.player.grounded).toBe(true);
+  });
+
+  it.each([
+    ['dash', 'cooldown', 6, true],
+    ['dash', 'cooldown', 7, false],
+    ['shoot', 'reload', 5, true],
+    ['shoot', 'reload', 6, false],
+  ] as const)('checks a released %s tap with %s ending %i ticks later', (action, timer, ticks, accepted) => {
+    const run = fresh();
+    run.enemies = [];
+    run.player[timer] = (ticks + 0.5) * STEP;
+    advance(run, 1, { [action]: true });
+    expect(run.sounds).not.toContain(action);
+    advance(run, ticks);
+    expect(run.sounds.includes(action)).toBe(accepted);
+    for (let i = 0; i < 65; i++) {
+      advance(run, 1);
+      expect(run.sounds).not.toContain(action);
+    }
+  });
+
+  it('chains a dash on a kill refund and skips the ready cue when already dashing again', () => {
+    const run = fresh();
+    run.player.x = run.enemies[0].x - 75;
+    advance(run, 1, { dash: true });
+    advance(run, 4);
+    expect(run.progress.kills).toBe(1);
+    advance(run, 1, { dash: true });
+    advance(run, 4);
+    expect(run.sounds).toEqual(['dash']);
+    expect(run.player.cooldown).toBe(DASH_COOLDOWN);
+    advance(run, 60);
+    expect(run.sounds).toContain('dashReady');
+    advance(run, 1);
+    expect(run.sounds).not.toContain('dashReady');
+  });
+
+  it('honors the newest combat tap and never adds a shot after releasing auto-fire', () => {
+    const run = fresh();
+    run.enemies = [];
+    advance(run, 1, { dash: true });
+    run.player.cooldown = run.player.dash;
+    advance(run, 4);
+    advance(run, 1, { dash: true });
+    advance(run, 1, { shoot: true });
+    advance(run, 3);
+    expect(run.sounds).toEqual(['dashReady', 'shoot']);
+    advance(run, 7, { shootHeld: true });
+    advance(run, 3);
+    expect(run.shots).toHaveLength(1);
+  });
+
+  it.each(['pause', 'pit', 'death'])('drops outstanding jump and dash presses on %s', (reason) => {
+    const run = fresh();
+    Object.assign(run.player, { grounded: false, grace: 0, cooldown: 70, y: FLOOR - 24, vy: 100 });
+    advance(run, 1, { jump: true, dash: true });
+    expect(run.player.buffer).toBeGreaterThan(0);
+    if (reason === 'pause') run.clearBufferedInput();
+    else {
+      if (reason === 'death') run.player.hp = 1;
+      run.player.y = GAME_H + 20;
+      advance(run, 1);
+      expect(run.phase.type).toBe(reason === 'pit' ? 'playing' : 'respawning');
+    }
+    expect(run.player.buffer).toBe(0);
+    advance(run, reason === 'death' ? 60 : 6);
+    expect(run.player).toMatchObject({ grounded: true, dash: 0, cooldown: 0 });
   });
 });
 
@@ -214,6 +338,20 @@ describe('Ice Citadel icicles', () => {
 });
 
 describe('boss encounters', () => {
+  it('pans into the arena without a hard cut on the entry tick', () => {
+    const run = fresh();
+    run.player.x = run.layout.bossArenaX - 560;
+    run.camera = run.player.x - 264;
+    run.enemies = [];
+    for (let i = 0; !run.boss && i < 180; i++) {
+      const camera = run.camera;
+      advance(run, 1, { axis: 1 });
+      expect(run.camera - camera).toBeLessThan(6);
+    }
+    expect(run.boss).not.toBeNull();
+    expect(run.camera).toBe(run.layout.bossArenaX);
+  });
+
   for (const [level, theme] of LEVELS.entries()) {
     it.each(theme.bossPool)('contains and defeats %s with ordinary shots', (type: BossType) => {
       const roll = (theme.bossPool.indexOf(type) + 0.5) / theme.bossPool.length;
@@ -225,7 +363,7 @@ describe('boss encounters', () => {
       expect(run.camera).toBe(run.layout.bossArenaX);
       for (let frame = 0; frame < 60 * 45 && run.phase.type !== 'clearing'; frame++) {
         const jump = run.player.grounded && frame % 60 === 0;
-        advance(run, 1, { shoot: true, jump, held: true });
+        advance(run, 1, { shootHeld: true, jump, held: true });
         if (run.boss!.x < run.camera || run.boss!.x > run.camera + GAME_W) throw Error('Left arena');
       }
       expect(run.phase.type).toBe('clearing');
