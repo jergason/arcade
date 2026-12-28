@@ -201,8 +201,12 @@ describe('input timing', () => {
     advance(run, 1, { shoot: true });
     advance(run, 3);
     expect(run.sounds).toEqual(['dashReady', 'shoot']);
-    advance(run, 7, { shootHeld: true });
-    advance(run, 3);
+    expect(run.player.muzzleFlashMs).toBeGreaterThan(0);
+    const ticksUntilReady = Math.ceil(run.player.reload / STEP);
+    advance(run, ticksUntilReady - 1, { shootHeld: true });
+    expect(run.player.muzzleFlashMs).toBe(0);
+    advance(run, 2);
+    expect(run.player.reload).toBe(0);
     expect(run.shots).toHaveLength(1);
   });
 

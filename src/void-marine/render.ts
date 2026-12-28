@@ -11,7 +11,6 @@ import {
   PLANT_BREAKOUT_HITS,
   PLANT_EMERGE_TIME,
   TILE,
-  feel,
 } from './constants';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
 import { clamp } from './boss';
@@ -246,10 +245,9 @@ export function renderer(run: Run) {
   return (c: Paint, paused: boolean) => {
     const { time: t, player: p, boss: b } = run;
     const camera = Math.round(run.camera);
-    const shake = effects.getAttribute('aria-pressed') === 'true';
-    const flash = shake || !feel.enabled;
-    const warningTime = flash ? t : 0;
-    const quake = shake && run.shake > 0 ? Math.sin(t * 0.15) * run.shake * 0.018 : 0;
+    const effectsEnabled = effects.getAttribute('aria-pressed') === 'true';
+    const warningTime = effectsEnabled ? t : 0;
+    const quake = effectsEnabled && run.shake > 0 ? Math.sin(t * 0.15) * run.shake * 0.018 : 0;
     sky(c, camera, t);
     c.save();
     c.translate(-camera + Math.round(quake), Math.round(-quake));
@@ -315,7 +313,7 @@ export function renderer(run: Run) {
       const stress = cracking ? 1 - clamp(ft.timer / FRAGILE_BREAK_TIME, 0, 1) : 0;
       const sag = (ft.sag > 0 ? Math.ceil((ft.sag / 140) * 3) : 0) + (stress > 0.65 ? 1 : 0);
       const jx =
-        shake && stress > 0.35
+        effectsEnabled && stress > 0.35
           ? Math.round(Math.sin(t * 0.28 + ft.x * 9) * (stress > 0.72 ? 2 : 1))
           : 0;
       const dx = x + jx;
@@ -399,7 +397,7 @@ export function renderer(run: Run) {
 
     for (const pl of run.plants) {
       if (pl.x < camera - 48 || pl.x > camera + GAME_W + 48) continue;
-      const plantFlash = flash && pl.flash ? 1 : 0;
+      const plantFlash = effectsEnabled && pl.flash ? 1 : 0;
       if (pl.state === 'burrowed') {
         drawSprite(c, sprites.plants.burrowed[0], pl.x, FLOOR - 5);
         if (Math.sin(t * 0.008 + pl.x) > 0.35) {
@@ -411,7 +409,7 @@ export function renderer(run: Run) {
           pl.state === 'emerging'
             ? 1 - clamp(pl.timer / PLANT_EMERGE_TIME, 0, 1)
             : clamp(pl.timer / 340, 0, 1);
-        const rumble = shake && pl.state === 'emerging' ? Math.sin(t * 0.14) * 2 : 0;
+        const rumble = effectsEnabled && pl.state === 'emerging' ? Math.sin(t * 0.14) * 2 : 0;
         const img = sprites.plants.open[plantFlash];
         const drawH = Math.max(4, Math.round(img.height * prog));
         c.drawImage(
@@ -431,7 +429,7 @@ export function renderer(run: Run) {
         const sway = Math.sin(t * 0.012 + pl.x) * 2;
         drawSprite(c, sprites.plants.open[plantFlash], pl.x + sway, FLOOR - 20);
       } else if (pl.state === 'eating') {
-        const jiggle = shake ? (pl.jiggle > 0 ? Math.sin(t * 0.25) * 4 : Math.sin(t * 0.03) * 1.5) : 0;
+        const jiggle = effectsEnabled ? (pl.jiggle > 0 ? Math.sin(t * 0.25) * 4 : Math.sin(t * 0.03) * 1.5) : 0;
         drawSprite(c, sprites.plants.eating[plantFlash], pl.x + jiggle, FLOOR - 18);
         const barW = 76;
         const bx = clamp(pl.x, camera + 52, camera + GAME_W - 52);
@@ -451,7 +449,7 @@ export function renderer(run: Run) {
     for (const e of run.enemies) {
       if (e.x < camera - 30 || e.x > camera + 830) continue;
       const walk = e.type === 'grunt' ? Math.sin(t * 0.018) * 2 : 0;
-      drawSprite(c, sprites.enemies[e.type][flash && e.flash ? 1 : 0], e.x, e.y + walk, e.dir);
+      drawSprite(c, sprites.enemies[e.type][effectsEnabled && e.flash ? 1 : 0], e.x, e.y + walk, e.dir);
       if (e.next < 390) warning(c, e.x, e.y - 40, warningTime);
     }
     drawIcicles(c, run, sprites.icicle, warningTime);
@@ -483,7 +481,7 @@ export function renderer(run: Run) {
       }
       drawSprite(
         c,
-        sprites.bosses[b.type][flash && b.flash ? 1 : 0],
+        sprites.bosses[b.type][effectsEnabled && b.flash ? 1 : 0],
         b.x,
         b.y,
         b.type === 'wyrm' && p.x > b.x ? -1 : 1,
@@ -508,12 +506,12 @@ export function renderer(run: Run) {
           drawSprite(c, sprites.player[frame], p.x - 15 * i * p.facing, p.y, p.facing);
         }
       }
-      const shieldAlpha = flash ? (t % 125 < 54 ? 0.42 : 1) : 0.7;
+      const shieldAlpha = effectsEnabled ? (t % 125 < 54 ? 0.42 : 1) : 0.7;
       c.globalAlpha = p.shield ? shieldAlpha : 1;
       drawSprite(c, sprites.player[frame], p.x, p.y - 1, p.facing);
       c.globalAlpha = 1;
       if (p.chill) rect(c, '#75dbff66', p.x - 16, p.y - 19, 32, 36);
-      if (feel.enabled && !p.dash && (p.cooldown || p.dashReadyMs)) {
+      if (!p.dash && (p.cooldown || p.dashReadyMs)) {
         const y = p.y + 20;
         rect(c, ink, p.x - 13, y, 26, 6);
         rect(c, '#49426f', p.x - 11, y + 2, 22, 2);
@@ -522,7 +520,7 @@ export function renderer(run: Run) {
           for (const side of [-1, 1]) rect(c, mint, p.x + side * 13 - 1, y, 2, 6);
         }
       }
-      if (flash && p.reload > 96) {
+      if (effectsEnabled && p.muzzleFlashMs) {
         rect(c, gold, p.x + p.facing * 28 - 4, p.y - 11, 8, 16);
         rect(c, white, p.x + p.facing * 29 - 8, p.y - 6, 16, 6);
       }

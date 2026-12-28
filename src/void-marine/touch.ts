@@ -1,5 +1,4 @@
 import type Phaser from 'phaser';
-import { feel } from './constants';
 import type { Input } from './run';
 
 const controls = ['left', 'right', 'jump', 'dash', 'shoot'] as const;
@@ -58,8 +57,8 @@ export function setupControls() {
     )
       return;
     e.preventDefault();
-    if (e.repeat && feel.enabled) return;
-    if (!e.repeat) pressed.add(action);
+    if (e.repeat) return;
+    pressed.add(action);
     held.set(e.code, action);
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
@@ -72,7 +71,7 @@ export function setupControls() {
       el.setPointerCapture(e.pointerId);
       setTouch(e.pointerId, action);
     });
-    if (feel.enabled && (action === 'left' || action === 'right')) {
+    if (action === 'left' || action === 'right') {
       el.addEventListener('pointermove', (e) => {
         if (!held.has(e.pointerId)) return;
         const id = document.elementFromPoint(e.clientX, e.clientY)?.id;
@@ -88,7 +87,7 @@ export function setupControls() {
 export function movementAxis(actions: readonly Control[]): Input['axis'] {
   const left = actions.lastIndexOf('left');
   const right = actions.lastIndexOf('right');
-  if (left === right || (!feel.enabled && left >= 0 && right >= 0)) return 0;
+  if (left === right) return 0;
   return right > left ? 1 : -1;
 }
 

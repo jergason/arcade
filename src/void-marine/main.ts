@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import Phaser from 'phaser';
-import { GAME_W, GAME_H, feel } from './constants';
+import { GAME_W, GAME_H } from './constants';
 import { TitleScene } from './TitleScene';
 import { GameScene } from './GameScene';
 import { setupControls } from './touch';
@@ -13,7 +13,6 @@ const sound = document.getElementById('sound')!;
 const fullscreen = document.getElementById('fullscreen')!;
 
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-effects.hidden = !feel.enabled;
 effects.title = 'Screen shake and flashes (V)';
 effects.setAttribute('aria-pressed', String(!motion.matches));
 effects.onclick = () => {
@@ -50,7 +49,7 @@ document.addEventListener('fullscreenchange', () => expand(!!document.fullscreen
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.code === 'KeyM') sound.click();
-  if (feel.enabled && e.code === 'KeyV') effects.click();
+  if (e.code === 'KeyV') effects.click();
   if (e.code === 'KeyF') fullscreen.click();
 });
 new Phaser.Game({

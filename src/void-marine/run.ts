@@ -155,7 +155,6 @@ const sign = (v: number) => (v < 0 ? -1 : 1);
 
 function acceleration(vx: number, axis: number, onIce: boolean) {
   if (onIce) return axis ? 1420 : 860;
-  if (!feel.enabled) return feel.runAccelPxPerSec2;
   if (!axis) return feel.brakePxPerSec2;
   return axis * vx < 0 ? feel.turnAccelPxPerSec2 : feel.runAccelPxPerSec2;
 }
@@ -186,6 +185,7 @@ export class Run {
     cooldown: 0,
     dashReadyMs: 0,
     reload: 0,
+    muzzleFlashMs: 0,
     spread: 0,
     weapon: 'rifle' as Weapon,
     flameFuel: 0,
@@ -456,14 +456,12 @@ export class Run {
   }
 
   clearBufferedInput() {
-    if (!feel.enabled) return;
     this.player.buffer = 0;
     this.queuedAction = null;
   }
 
   // Only a fresh press can replace the pending action. Auto-fire never queues a parting shot.
   private bufferAction(input: Input) {
-    if (!feel.enabled) return;
     if (input.dash) this.queuedAction = { type: 'dash', untilMs: this.time + feel.dashBufferMs };
     else if (input.shoot) this.queuedAction = { type: 'shoot', untilMs: this.time + feel.fireBufferMs };
     else if (this.queuedAction && this.time > this.queuedAction.untilMs) this.queuedAction = null;
@@ -494,7 +492,7 @@ export class Run {
     p.vy = 0;
     p.grounded = true;
     p.airJump = this.progress.doubleJump;
-    if (feel.enabled && p.buffer && !p.dash) {
+    if (p.buffer && !p.dash) {
       this.jump();
       if (!held) p.vy = feel.shortHopVelocityPxPerSec;
     }
@@ -506,10 +504,10 @@ export class Run {
     const recharging = p.cooldown > 0;
     p.cooldown = tick(p.cooldown);
     // Floating point residue shouldn't cost another tick on a one-second cooldown.
-    if (feel.enabled && p.cooldown < 1e-6) p.cooldown = 0;
+    if (p.cooldown < 1e-6) p.cooldown = 0;
     p.dashReadyMs = tick(p.dashReadyMs);
     if (input.axis && !p.dash) p.facing = input.axis;
-    if ((input.dash || this.queuedAction?.type === 'dash') && !p.cooldown) {
+    if (this.queuedAction?.type === 'dash' && !p.cooldown) {
       this.queuedAction = null;
       this.dashHit = false;
       p.dash = DASH_TIME;
@@ -518,7 +516,7 @@ export class Run {
       p.chill = 0;
       this.sounds.push('dash');
       this.burst(p, '#4effee', 6);
-    } else if (feel.enabled && recharging && !p.cooldown) {
+    } else if (recharging && !p.cooldown) {
       p.dashReadyMs = feel.dashReadyCueMs;
       this.sounds.push('dashReady');
     }
@@ -530,6 +528,7 @@ export class Run {
     p.shield = tick(p.shield);
     p.chill = tick(p.chill);
     p.reload = tick(p.reload);
+    p.muzzleFlashMs = tick(p.muzzleFlashMs);
     p.spread = tick(p.spread);
     if (hadSpread && !p.spread && p.weapon === 'rifle') this.syncWeapon();
   }
@@ -663,6 +662,7 @@ export class Run {
       dashReadyMs: 0,
       buffer: 0,
       shield: 2100,
+      muzzleFlashMs: 0,
       chill: 0,
       facing: 1,
       grounded: true,
@@ -754,6 +754,7 @@ export class Run {
       this.shoot(muzzle, angle, MISSILE_SPEED, 'missile', 2400);
       p.missiles = 0;
       p.reload = 260;
+      p.muzzleFlashMs = 160;
       this.shake = 95;
       this.burst(muzzle, '#ffaa44', 6);
       this.sounds.push('missile');
@@ -774,6 +775,7 @@ export class Run {
     for (const spread of p.spread ? [-0.18, 0, 0.18] : [0])
       this.shoot(muzzle, angle + spread, BULLET_SPEED, 'bolt');
     p.reload = FIRE_RATE;
+    p.muzzleFlashMs = 40;
     this.sounds.push('shoot');
   }
 
@@ -1172,7 +1174,7 @@ export class Run {
     const toGate = end + feel.arenaEntryPx - this.player.x;
     if (toGate <= 0) return this.enterArena();
     // Close the distance to the arena in step with the player, even during a dash.
-    const left = feel.enabled ? Math.max(0, end - toGate * feel.arenaPanRatio) : 0;
+    const left = Math.max(0, end - toGate * feel.arenaPanRatio);
     this.camera = clamp(this.camera + (this.player.x - 264 - this.camera) * 0.125, left, end);
   }
 

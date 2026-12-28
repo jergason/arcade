@@ -32,10 +32,7 @@ export const FRAGILE_RIPPLE_DELAY = 115;
 export const FRAGILE_RESPAWN_TIME = 2800;
 export const FRAGILE_REFORM_PREVIEW = 650;
 
-// Open /void-marine/?feel=off to compare with the original controls and camera.
 export const feel = {
-  enabled:
-    new URLSearchParams(globalThis.location?.search).get("feel") !== "off",
   runAccelPxPerSec2: 3300,
   brakePxPerSec2: 5100,
   turnAccelPxPerSec2: 7400,
