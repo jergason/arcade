@@ -23,4 +23,6 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 
 Run right and press left before releasing right. The marine should reverse immediately. Dash through the first grunt and tap dash again just before the trail ends. The newest dash or fire press waits up to `feel.dashBufferMs` or `feel.fireBufferMs` in `constants.ts`. Shorten the window if an action feels late, or lengthen it if quick taps get lost.
 
+In Xeno Jungle, plants rise only when the marine is within four tiles of their roots. Back away or jump outside that radius and the plant should retreat, even mid-rise.
+
 Run `pnpm test` for movement, combat, death, terrain and boss regressions. Run `pnpm build` for the production bundle. Browser checks should include keyboard and touch input, focus loss, pause, scene transitions, and replay.

@@ -24,8 +24,10 @@ import {
   MISSILE_SPEED,
   MISSILE_BLAST_RADIUS,
   MISSILE_BOSS_DAMAGE,
+  PLANT_TRIGGER_RADIUS,
   PLANT_EMERGE_TIME,
   PLANT_OPEN_TIME,
+  PLANT_RETREAT_TIME,
   PLANT_CHEW_TIME,
   PLANT_BREAKOUT_HITS,
   FRAGILE_BREAK_TIME,
@@ -919,19 +921,25 @@ export class Run {
       if (pl.hp <= 0) continue;
       pl.flash = tick(pl.flash);
       pl.jiggle = tick(pl.jiggle);
-      if (pl.x < this.camera - 80 || pl.x > this.camera + GAME_W + 80) continue;
+      const inRange = Math.hypot(p.x - pl.x, p.y - pl.y) <= PLANT_TRIGGER_RADIUS;
 
       if (pl.state === 'burrowed') {
         if (pl.timer > 0) {
           pl.timer = tick(pl.timer);
           continue;
         }
-        if (!this.trappedBy && Math.abs(p.x - pl.x) < 150 && p.y > FLOOR - 175) {
+        if (!this.trappedBy && inRange) {
           pl.state = 'emerging';
           pl.timer = PLANT_EMERGE_TIME;
           this.burst({ x: pl.x, y: FLOOR - 4 }, '#74df65', 6);
         }
       } else if (pl.state === 'emerging') {
+        if (!inRange) {
+          // Reverse from the current height without popping fully open.
+          pl.state = 'retreating';
+          pl.timer = PLANT_RETREAT_TIME * (1 - pl.timer / PLANT_EMERGE_TIME);
+          continue;
+        }
         pl.timer -= STEP;
         if (pl.timer <= 0) {
           pl.state = 'open';
@@ -963,9 +971,9 @@ export class Run {
             continue;
           }
         }
-        if (pl.timer <= 0) {
+        if (!inRange || pl.timer <= 0) {
           pl.state = 'retreating';
-          pl.timer = 340;
+          pl.timer = PLANT_RETREAT_TIME;
         }
       } else if (pl.state === 'retreating') {
         pl.timer -= STEP;

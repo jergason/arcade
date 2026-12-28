@@ -12,6 +12,9 @@ import {
   MAX_HP,
   MAX_LIVES,
   MISSILE_BOSS_DAMAGE,
+  PLANT_EMERGE_TIME,
+  PLANT_RETREAT_TIME,
+  PLANT_TRIGGER_RADIUS,
   PLAYER_SPEED,
   STEP,
   TILE,
@@ -416,8 +419,53 @@ describe('Xeno Jungle alien plants', () => {
     run.items = [];
     const plant = run.plants[0];
     expect(plant).toBeDefined();
+    run.plants = [plant];
     return { run, plant };
   }
+
+  it.each([
+    [-PLANT_TRIGGER_RADIUS - 1, 18],
+    [PLANT_TRIGGER_RADIUS + 1, 18],
+    [0, PLANT_TRIGGER_RADIUS + 2],
+    [3 * TILE, 3 * TILE],
+  ])('stays buried outside the radius at offset (%i, %i)', (dx, height) => {
+    const { run, plant } = jungleSetup();
+    run.player.x = plant.x + dx;
+    run.player.y = plant.y - height;
+    advance(run, 1);
+    expect(plant.state).toBe('burrowed');
+  });
+
+  it.each([-1, 1])('cancels a partial rise when the player backs away on side %i', (side) => {
+    const { run, plant } = jungleSetup();
+    run.player.x = plant.x + side * (PLANT_TRIGGER_RADIUS - 4);
+    advance(run, 1 + Math.floor(PLANT_EMERGE_TIME / STEP / 2));
+    expect(plant.state).toBe('emerging');
+    run.player.x = plant.x + side * (PLANT_TRIGGER_RADIUS + 4);
+    advance(run, 1);
+    expect(plant.state).toBe('retreating');
+    advance(run, Math.ceil(PLANT_RETREAT_TIME / 2 / STEP));
+    expect(plant.state).toBe('burrowed');
+  });
+
+  it('still catches a marine who runs straight through the warning at full speed', () => {
+    const { run, plant } = jungleSetup();
+    plant.x = run.player.x + PLANT_TRIGGER_RADIUS + TILE;
+    run.player.vx = PLAYER_SPEED;
+    const ticksToRoot = Math.ceil(((plant.x - run.player.x) / PLAYER_SPEED) * 1000 / STEP);
+    advance(run, ticksToRoot, { axis: 1 });
+    expect(run.trappedBy).toBe(plant);
+  });
+
+  it('withdraws an open plant when the player jumps out of range', () => {
+    const { run, plant } = jungleSetup();
+    run.player.x = plant.x - 100;
+    advance(run, 1 + Math.ceil(PLANT_EMERGE_TIME / STEP));
+    expect(plant.state).toBe('open');
+    advance(run, 1, { jump: true, held: true });
+    advance(run, 10, { held: true });
+    expect(plant.state).toBe('retreating');
+  });
 
   it('emerges on approach, eats and damages the player, chews if trapped, and breaks out on mash', () => {
     const { run, plant } = jungleSetup();

@@ -10,6 +10,7 @@ import {
   MAX_HP,
   PLANT_BREAKOUT_HITS,
   PLANT_EMERGE_TIME,
+  PLANT_RETREAT_TIME,
   TILE,
 } from './constants';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
@@ -408,7 +409,7 @@ export function renderer(run: Run) {
         const prog =
           pl.state === 'emerging'
             ? 1 - clamp(pl.timer / PLANT_EMERGE_TIME, 0, 1)
-            : clamp(pl.timer / 340, 0, 1);
+            : clamp(pl.timer / PLANT_RETREAT_TIME, 0, 1);
         const rumble = effectsEnabled && pl.state === 'emerging' ? Math.sin(t * 0.14) * 2 : 0;
         const img = sprites.plants.open[plantFlash];
         const drawH = Math.max(4, Math.round(img.height * prog));
