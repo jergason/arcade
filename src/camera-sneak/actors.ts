@@ -22,7 +22,7 @@ export const exitGate = (ctx: Pen, { x, y }: Point) => {
   });
 };
 
-export const camera = (ctx: Pen, cam: CameraState) => {
+export const camera = (ctx: Pen, cam: CameraState, locked: boolean) => {
   at(ctx, cam.x, cam.y, radians(cam.baseAngle), () => {
     shape(ctx, gold, 'M-19 -10H-15V-3H3V3H-15V10H-19Z', ink, 3);
     if (!cam.range) {
@@ -38,7 +38,7 @@ export const camera = (ctx: Pen, cam: CameraState) => {
     circle(ctx, cam.detected ? gold : red, 2, 0, 2.4);
     circle(ctx, paper, 3, -1, 1.2);
     const turn = Math.cos(cam.time);
-    if (Math.abs(turn) < 0.12) return;
+    if (locked || Math.abs(turn) < 0.12) return;
     ctx.scale(1, Math.sign(turn));
     shape(ctx, ink, 'M23 4L27 9L30 4L27 14Z');
   });

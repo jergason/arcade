@@ -3,7 +3,7 @@ import type { TileType, VisionSource, Point } from './types';
 
 export const radians = (angle: number) => angle * Math.PI / 180;
 export const bearing = (dx: number, dy: number) => Math.atan2(dy, dx) * 180 / Math.PI;
-const offset = (angle: number) => ((angle + 540) % 360) - 180;
+export const offset = (angle: number) => ((angle + 540) % 360) - 180;
 type Grid = TileType[][];
 
 // Walk tile boundaries, so the first solid face stops the beam exactly.

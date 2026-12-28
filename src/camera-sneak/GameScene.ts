@@ -4,7 +4,7 @@ import { boardScale } from './art';
 import { REFILL_SECONDS, SNEAK_SECONDS, STEP } from './constants';
 import { rooms, type Route } from './procgen';
 import { bestFor, loadRecords, sample, saveRecord, type Trace } from './records';
-import { renderer } from './render';
+import { CAPTURE_SECONDS, renderer } from './render';
 import { createRun, tick, type Input, type Run } from './run';
 import { Sound } from './sound';
 import { type Action, briefing, clock, dialog, drawHeader, element, finish, hud, initialRoute, linkRoom, remix, stages } from './ui';
@@ -15,6 +15,7 @@ export class GameScene extends Phaser.Scene {
   private draw!: ReturnType<typeof renderer>;
   private surface!: Phaser.Textures.CanvasTexture;
   private soundFx = new Sound();
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private paused = false;
   private timeBank = 0;
   private motion = 0;
@@ -245,9 +246,12 @@ export class GameScene extends Phaser.Scene {
     if (before.phase === 'won' || before.phase === 'caught') {
       if (this.panelDelay > 0) {
         this.motion += dt;
-        this.draw(before, this.motion, this.rival);
+        this.draw(before, this.motion, this.rival, this.reducedMotion.matches);
         this.panelDelay -= dt;
-        if (this.panelDelay <= 0) this.result();
+        if (this.panelDelay < 1e-9) {
+          this.panelDelay = 0;
+          this.result();
+        }
       }
       return;
     }
@@ -274,13 +278,13 @@ export class GameScene extends Phaser.Scene {
     if (this.run.phase === 'won' || this.run.phase === 'caught') {
       element('pause').setAttribute('disabled', '');
       this.soundFx.play(this.run.phase);
-      this.panelDelay = 0.33;
+      this.panelDelay = this.run.phase === 'caught' && !this.reducedMotion.matches ? CAPTURE_SECONDS : 0.33;
     }
     this.paint();
   }
 
   private paint() {
-    this.draw(this.run, this.motion, this.rival);
+    this.draw(this.run, this.motion, this.rival, this.reducedMotion.matches);
     hud(this.run, this.rival.length > 0);
     this.publish();
   }
