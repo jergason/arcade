@@ -55,6 +55,7 @@ export interface Progress {
   doubleJump: boolean;
 }
 export type Weapon = 'rifle' | 'flamethrower' | 'missile';
+export type WeaponPickup = Exclude<Weapon, 'rifle'> | 'spread';
 
 type Phase =
   { type: 'playing' | 'lost' | 'won' | 'cleared' } | { type: 'respawning' | 'clearing'; remaining: number };
@@ -168,7 +169,6 @@ export function newRun(level = 0): Progress {
 // One fixed simulation tick. Timers, physics, enemy patterns and animation all
 // stop together when the scene is paused, including the death/clear sequences.
 export class Run {
-  readonly layout;
   readonly theme;
   private readonly bossType;
   private readonly surfaces = new Map<number, number[]>();
@@ -225,9 +225,9 @@ export class Run {
   constructor(
     readonly progress: Progress,
     random = Math.random,
+    readonly layout = generateLevel(progress.level, progress.doubleJump, random),
   ) {
     this.theme = LEVELS[progress.level];
-    this.layout = generateLevel(progress.level, progress.doubleJump, random);
     this.bossType = this.theme.bossPool[Math.floor(random() * this.theme.bossPool.length)];
     for (const tile of this.layout.tiles) {
       if (tile.type === 'arena_wall' || tile.y > 12) continue;
@@ -271,6 +271,11 @@ export class Run {
     }));
     this.items = [...this.layout.powerups, ...this.layout.loot];
     this.player.airJump = progress.doubleJump;
+  }
+
+  // A standalone room occupies the arena screen with no approach or boss gate.
+  get sectorWidth() {
+    return this.layout.bossArenaX || GAME_W;
   }
 
   private burst(pos: Point, color: string, count = 9) {
@@ -678,6 +683,18 @@ export class Run {
     this.caption(this.player, this.progress.lives === 1 ? 'LAST LIFE' : 'BACK ONLINE', '#78fff2');
   }
 
+  equip(pickup: WeaponPickup) {
+    const p = this.player;
+    if (pickup === 'spread') {
+      p.spread = 8500;
+      p.weapon = 'rifle';
+    } else {
+      if (pickup === 'flamethrower') p.flameFuel = FLAME_MAX_FUEL;
+      else p.missiles = 1;
+      p.weapon = pickup;
+    }
+  }
+
   private collect(item: PowerupDef) {
     const p = this.player;
     if (!near(p, item, 25, 32)) return false;
@@ -691,18 +708,11 @@ export class Run {
       if (item.type === 'double_jump') {
         this.progress.doubleJump = p.airJump = true;
         this.caption(p, 'DOUBLE JUMP', '#75ffeb');
-      } else if (item.type === 'spread') {
-        p.spread = 8500;
-        p.weapon = 'rifle';
-        this.caption(p, 'TRIPLE SHOT');
-      } else if (item.type === 'flamethrower') {
-        p.flameFuel = FLAME_MAX_FUEL;
-        p.weapon = 'flamethrower';
-        this.caption(p, 'FLAMETHROWER', '#ff9b4a');
-      } else if (item.type === 'missile') {
-        p.missiles = 1;
-        p.weapon = 'missile';
-        this.caption(p, 'MISSILE X1', '#ff6d6a');
+      } else if (item.type !== 'repair') {
+        this.equip(item.type);
+        if (item.type === 'spread') this.caption(p, 'TRIPLE SHOT');
+        if (item.type === 'flamethrower') this.caption(p, 'FLAMETHROWER', '#ff9b4a');
+        if (item.type === 'missile') this.caption(p, 'MISSILE X1', '#ff6d6a');
       } else if (p.hp < MAX_HP) {
         p.hp = Math.min(MAX_HP, p.hp + 2);
         this.caption(p, 'REPAIR', '#ff93a0');
@@ -1023,7 +1033,7 @@ export class Run {
       const startX = Math.max(5 * TILE, this.player.x);
       const targets = [0, 6, 12]
         .map((offset) => startX + offset * TILE)
-        .filter((x) => x < this.layout.bossArenaX)
+        .filter((x) => x < this.sectorWidth)
         .map((x) => {
           const floors = this.surfacesAt(Math.floor(x / TILE));
           return { x, y: floors ? Math.min(...floors) : GAME_H + 2 * icicleHalfHeight };
@@ -1179,6 +1189,7 @@ export class Run {
 
   private followPlayer() {
     const end = this.layout.bossArenaX;
+    if (!end) return;
     const toGate = end + feel.arenaEntryPx - this.player.x;
     if (toGate <= 0) return this.enterArena();
     // Close the distance to the arena in step with the player, even during a dash.
@@ -1186,10 +1197,10 @@ export class Run {
     this.camera = clamp(this.camera + (this.player.x - 264 - this.camera) * 0.125, left, end);
   }
 
-  enterArena() {
+  enterArena(type = this.bossType) {
     const arena = this.layout.bossArenaX;
     this.checkpoint = arena + 110;
-    this.boss = makeBoss(this.bossType, arena);
+    this.boss = makeBoss(type, arena);
     this.camera = arena;
     this.enemies = [];
     this.plants = [];
@@ -1197,8 +1208,9 @@ export class Run {
     this.shots = [];
     this.icicles = nextWave();
     this.items = [];
-    this.caption({ x: arena + 380, y: 146 }, BOSS_NAMES[this.bossType], '#ff8e81');
+    this.caption({ x: arena + 380, y: 146 }, BOSS_NAMES[type], '#ff8e81');
     this.sounds.push('lavaWarn');
+    return this.boss;
   }
 
   private battle(b: Boss) {

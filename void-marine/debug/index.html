@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Combat lab · Void Marine</title>
+    <link rel="stylesheet" href="/src/void-marine/game.css" />
+    <link rel="stylesheet" href="/src/void-marine/debug/lab.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><a href="/void-marine/">Void Marine</a> Combat lab</h1>
+        <div class="actions">
+          <button id="effects" aria-label="Screen shake and flashes" title="Screen shake and flashes">
+            FX
+          </button>
+          <button id="audio" aria-label="Sound effects" title="Sound effects" aria-pressed="false">
+            SFX
+          </button>
+          <button id="copy">Copy setup link</button>
+        </div>
+      </header>
+      <div class="workspace">
+        <section aria-label="Playfield">
+          <div id="screen">
+            <canvas width="800" height="450" aria-label="Void Marine encounter"></canvas>
+          </div>
+          <div id="touch-controls" aria-label="Game controls">
+            <button id="btn-left" aria-label="Left">◀</button>
+            <button id="btn-right" aria-label="Right">▶</button>
+            <button id="btn-dash">Dash</button>
+            <button id="btn-jump">Jump</button>
+            <button id="btn-shoot">Fire</button>
+          </div>
+          <div class="transport">
+            <button id="playback" aria-keyshortcuts="P">Play</button>
+            <button id="step" title="Advance one tick (.)" aria-keyshortcuts=".">Step</button>
+            <button id="reset" title="Reset encounter (R)" aria-keyshortcuts="R">Reset</button>
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.25">¼×</option>
+              <option value="0.5">½×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+            </select>
+            <div class="clock"><span id="status" role="status"></span> <span id="frame"></span></div>
+          </div>
+          <dl id="state">
+            <div>
+              <dt>Weapon</dt>
+              <dd id="weapon"></dd>
+            </div>
+            <div>
+              <dt>Reload</dt>
+              <dd id="reload"></dd>
+            </div>
+            <div>
+              <dt>Dash</dt>
+              <dd id="dash"></dd>
+            </div>
+            <div>
+              <dt id="target-label"></dt>
+              <dd id="target"></dd>
+            </div>
+          </dl>
+        </section>
+        <aside>
+          <form id="setup" autocomplete="off">
+            <label for="scene">Encounter</label>
+            <select name="scene" id="scene"></select>
+            <p id="hint"></p>
+            <label for="loadout">Starting weapon</label>
+            <select name="weapon" id="loadout"></select>
+            <label id="rage"><input type="checkbox" name="hp" value="half" /> Start boss at 50% HP</label>
+          </form>
+          <fieldset id="pickups">
+            <legend>Give pickup</legend>
+          </fieldset>
+          <section class="keys">
+            <h2>Controls</h2>
+            <div>
+              <span>Move / jump</span><span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd></span>
+            </div>
+            <div>
+              <span>Fire / dash</span><span><kbd>Space</kbd> <kbd>Shift</kbd></span>
+            </div>
+            <div><span>Play or pause</span><kbd>P</kbd></div>
+            <div>
+              <span>Step / reset</span><span><kbd>.</kbd> <kbd>R</kbd></span>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="/src/void-marine/debug/main.ts"></script>
+  </body>
+</html>

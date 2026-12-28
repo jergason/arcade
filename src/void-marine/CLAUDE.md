@@ -10,6 +10,14 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 - On touchscreens, slide between the arrows to reverse while holding Fire. The game pauses on focus loss.
 - In development builds only, 1/2/3/4 on the title screen start a practice sector. B jumps to the current sector's boss. Practice runs don't update the local high score.
 
+## Combat lab
+
+Run `pnpm dev` and open `/void-marine/debug/`. Pick a room or a boss and a starting weapon. Changing setup resets to tick zero. Move, fire or press P to start. P pauses, period steps one 60 Hz tick with the current input, and R resets. Use **Give pickup** to switch weapons mid-fight without resetting timers or spent fuel.
+
+For example, open `/void-marine/debug/?scene=mech&weapon=flamethrower&hp=half`. Fire briefly, give yourself a missile and fire again. The rifle should stay stowed, the remaining fuel should return and the boss should drop from 18 HP to 9. **Copy setup link** shares the starting conditions only.
+
+The lab uses the same `Run.step`, input and renderer as the game. Its standalone HTML page skips campaign progression and score saving and is excluded from the production build. Add focused rooms in `debug/scenarios.ts`. Bosses come from `LEVELS`. Use the same `createScenario` factory in `__tests__/scenarios.test.ts` to turn a manual reproduction into a regression test.
+
 ## Architecture
 
 - `main.ts` boots Phaser in Canvas mode. `TitleScene.ts` and `GameScene.ts` own scene transitions. The HTML entry point, `game.css`, `ui.ts`, and `touch.ts` provide the frame, buttons and input.

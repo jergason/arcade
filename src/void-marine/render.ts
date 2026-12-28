@@ -154,7 +154,7 @@ function hud(c: Paint, run: Run) {
   rect(c, '#383360', 56, 41, 123, 7);
   rect(c, p.cooldown ? '#8181b5' : mint, 56, 41, 123 * (1 - p.cooldown / DASH_COOLDOWN), 7);
 
-  const bar = b ? b.hp / BOSS_HP[b.type] : run.player.x / run.layout.bossArenaX;
+  const bar = b ? b.hp / BOSS_HP[b.type] : run.player.x / run.sectorWidth;
   panel(252, 296);
   print(
     c,
@@ -170,7 +170,7 @@ function hud(c: Paint, run: Run) {
   rect(c, b ? '#ff5265' : mint, 270, 41, 260 * clamp(bar, 0, 1), 7);
   if (!b)
     for (const x of run.layout.checkpoints)
-      rect(c, '#eee9ff', 270 + (x / run.layout.bossArenaX) * 260, 40, 2, 9);
+      rect(c, '#eee9ff', 270 + (x / run.sectorWidth) * 260, 40, 2, 9);
   print(c, 'SCORE', 618, 19, '#c8bfff', 1);
   print(c, String(progress.score).padStart(6, '0'), 774, 29, gold, 3, 'right', true);
   if (run.combo >= 2) {
@@ -236,14 +236,14 @@ function overlay(c: Paint, run: Run, paused: boolean) {
   print(c, 'QUIT TO TITLE', 400, 336, '#d3d0f2', 2, 'center');
 }
 
-export function renderer(run: Run) {
+export function renderer(run: Run, { menus = true } = {}) {
   const sky = scenery(run.progress.level);
   const sprites = createTextures();
   const tiles = terrain(run.progress.level);
   const glow = metal[run.progress.level][4];
   const ground = new Set(run.layout.tiles.filter((t) => t.type === 'ground').map((t) => t.x));
   const fragileCoords = new Set(run.fragiles.map((f) => f.x + ',' + f.y));
-  return (c: Paint, paused: boolean) => {
+  return (c: Paint, paused = false) => {
     const { time: t, player: p, boss: b } = run;
     const camera = Math.round(run.camera);
     const effectsEnabled = effects.getAttribute('aria-pressed') === 'true';
@@ -603,6 +603,6 @@ export function renderer(run: Run) {
     c.restore();
     c.globalAlpha = 1;
     hud(c, run);
-    overlay(c, run, paused);
+    if (menus) overlay(c, run, paused);
   };
 }

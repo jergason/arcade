@@ -16,6 +16,8 @@ pnpm dev
 
 visit `/` for the game index, `/camera-sneak/` or `/void-marine/` for individual games.
 
+open [Void Marine's combat lab](void-marine/debug/) at `/void-marine/debug/` during development to test a weapon, boss or interaction in isolation. press `P` to play or pause, `.` to step one tick and `R` to reset.
+
 ## build & deploy
 
 ```
