@@ -8,6 +8,8 @@ Reach the green gate. One beam takes about two thirds of a second to catch a run
 
 The clock and patrols start with the first move. A ghost clear requires zero sightings. A perfect clear also requires all three gems. Select the room name to revisit unlocked rooms or start Remix. Race best replays a translucent copy of your fastest clear.
 
+The paw meter holds six seconds of sneak. Previewing before the first move is free. Once the clock starts, crouching drains the meter even while standing still. Release sneak to recharge while standing or running. A full refill takes ten seconds and partial refills are usable immediately. At zero the cat stands up. Release and press Shift again to resume. The touch toggle switches off automatically.
+
 - WASD or arrows move. Hold Shift to sneak. Touch uses the stick and a sneak toggle.
 - R retries the same pattern. N advances after a win. Enter or Space activates the main result action.
 - Esc or P pauses. M toggles sound.
@@ -29,10 +31,10 @@ When changing the generator, replay the planned route through `tick` and test sh
 
 - `procgen.ts` contains the six campaign maps. Each mount occupies a solid tile and its phase is specified in reading order.
 - `run.ts` advances a run with fixed 120 Hz ticks. `vision.ts` walks exact tile boundaries for sight and samples silhouette corners for rendering.
-- `GameScene.ts` drives the simulation, input, pause and retry flow. `render.ts` draws to a Phaser canvas texture. `scenery.ts` caches the room background. `art.ts` has the pixel drawing helpers.
+- `GameScene.ts` drives the simulation, input, pause and retry flow. `render.ts` draws to a Phaser canvas texture in 1024 × 512 world coordinates. `scenery.ts` caches the theater backdrop. `actors.ts` draws the cat, guards and props. `art.ts` shares the cat and gem artwork with the HUD.
 - `ui.ts`, `game.css` and `camera-sneak/index.html` handle the HUD and menus. `sound.ts` synthesizes cues with Web Audio.
 - `records.ts` saves campaign records and the last 12 completed Remix rooms locally. The fastest line is sampled at 10 Hz for up to three minutes. Longer clears still record the time and achievements.
-- `__tests__/run.test.ts` includes timed inputs for a perfect route in every campaign room. `__tests__/remix.test.ts` checks generation, early and late crossings, shortcuts and replays.
+- `__tests__/run.test.ts` includes timed inputs for a perfect route in every campaign room. `__tests__/remix.test.ts` searches for a mix of running, waiting and sneaking along each planned route, keeping the gem crossing times. It also checks shortcuts and replays.
 
 ## Browser playtests
 
@@ -45,4 +47,4 @@ window.__gameActions.stop()
 console.log(window.__ascii(), window.__gameState)
 ```
 
-`window.__gameActions` also provides `sneak(boolean)`, `restart()` and `nextLevel()`. Use `window.__configure({ stepMs: 200 })` to change step size. `window.__query` reports current visibility. `window.__predictSafe(x, y, ticksAhead)` projects continuing sweeps and patrols assuming no new noise or change in stance. Agent mode does not save records.
+`window.__gameActions` also provides `sneak(boolean)`, `restart()` and `nextLevel()`. Check `window.__gameState.player.sneakSeconds` and `sneakMode` for charge and stance. Use `window.__configure({ stepMs: 200 })` to change step size. `window.__query` reports current visibility. `window.__predictSafe(x, y, ticksAhead)` projects continuing sweeps, sneak depletion and patrols assuming no new noise or input changes. Agent mode does not save records.

@@ -135,12 +135,13 @@ export const initAgentMode = (scene: {
     if (!s) return false;
     const dt = agentInput.fixedDt / 1000;
 
+    const sneaking = s.player.sneaking && s.player.sneakSeconds - dt * ticksAhead > 1e-9;
     for (const [i, cam] of s.cameras.entries()) {
       const time = cam.time + dt * cam.speed * ticksAhead;
       const currentAngle = cam.baseAngle + Math.sin(time) * cam.sweep;
-      const restored = s.device.kind === 'blackout' && s.device.linked.includes(i) &&
-        s.elapsed + dt * ticksAhead >= s.device.until;
-      const range = restored ? cam.fullRange * (s.player.sneaking ? SNEAK_RANGE : 1) : cam.range;
+      const offline = s.device.kind === 'blackout' && s.device.linked.includes(i) &&
+        s.elapsed + dt * ticksAhead < s.device.until;
+      const range = offline ? 0 : cam.fullRange * (sneaking ? SNEAK_RANGE : 1);
       if (isPointInCone(currentGrid, px, py, { ...cam, range, currentAngle })) return false;
     }
     for (const source of visionSources) {
@@ -166,7 +167,7 @@ export const initAgentMode = (scene: {
 export const updateAgentState = (state: {
   route: Run['route']; device: Run['device']; room: Run['room'];
   playerX: number; playerY: number; playerAngle: number;
-  sneaking: boolean; moving: boolean;
+  sneak: Run['sneak']; moving: boolean;
   cams: CameraState[]; guards: GuardState[];
   exitX: number; exitY: number;
   caught: boolean; won: boolean;
@@ -181,7 +182,8 @@ export const updateAgentState = (state: {
     player: {
       x: state.playerX, y: state.playerY,
       angle: state.playerAngle,
-      sneaking: state.sneaking, moving: state.moving,
+      sneaking: state.sneak.mode === 'active', moving: state.moving,
+      sneakSeconds: state.sneak.seconds, sneakMode: state.sneak.mode,
       tileCol: Math.floor(state.playerX / TILE),
       tileRow: Math.floor(state.playerY / TILE),
     },

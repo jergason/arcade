@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COLS, GEMS, ROWS, STEP, TILE } from '../constants';
+import { COLS, GEMS, PLAYER_SPEED, REFILL_SECONDS, ROWS, SNEAK_SECONDS, STEP, TILE } from '../constants';
 import { center, generateLevel, rooms, type Route } from '../procgen';
-import { createRun, tick, type Input, type Run } from '../run';
+import { createRun, tick } from '../run';
 import { buildConePolygon, isPointInCone, wallCorners } from '../vision';
+import { advance, play } from './replay';
 
 const right = { x: 1, y: 0, sneak: false };
 const stop = { ...right, x: 0 };
-const advance = (run: Run, input: Input, seconds: number) => {
-  for (let i = 0; i < Math.round(seconds / STEP); i++) run = tick(run, input, STEP);
-  return run;
-};
 const first = () => createRun({ mode: 'campaign', level: 1 });
 
 const checkMap = (route: Route) => {
@@ -103,27 +100,18 @@ describe('crossings', () => {
   });
 });
 
-// Replay real inputs through the same 120 Hz simulation as the browser.
-// Each letter moves one tile, lowercase holds sneak, W waits 200 ms.
 const routes = [
   'RRRRRURRrrRRDDDRRDDRRRUuuRRUrrRRrdrruULURRRRDD',
-  'RRDddrdrULULUUURRRrrrrrdrrddrrrruuuuLLURRURRRDDDDwwrRURRURRRRRD',
+  'RWRWDWDDWWRWDWRWULULUUURRRRRRrrdrrddrWRRwruuuuLLURRURRRDDDDwwrRURRURRRRRD',
   'RrruuUUUUUURURRRRDDDdddwrURRRDDDRrrrruUrrURURRRRRDDDDLDRUuuuuURRRU',
   'RDDDDRRDDDruURRuuUURRRRRruurDldrdrddRRRRDDDDRRRRUUUUUrdRRRRRD',
-  'RURrrrruuurddddruldDDddrRRRDRRRLLLULLLwwwwwurrurrrrrurrRrRURrrrRRRR',
-  'RDDDrrrrruuuurddwdrrrrrrURUDrrrrUURRRrdrrlUULudRDDRRRRR',
+  'RWUWRWWWRRRWRUUUrddddrULwwwdDDddrRRRDRRRLLLULLLwwwwwwUWRWRUWRWRWRWRWWWWRurrRRRURrrRRRRR',
+  'RDDWWWDWRWRWRWRWRUUUURdddrWWWWrrrrRURUDWWwrrrRUURRRRDrrlUULudRDDRRRRR',
 ];
 
 it.each(rooms.map(({ name }, i) => [name, i] as const))('can clear %s unseen with every gem', (_, index) => {
   const start = createRun({ mode: 'campaign', level: index + 1 });
-  const end = [...routes[index]].reduce((run, key) => {
-    const dir = key.toUpperCase();
-    const sneak = key !== dir;
-    const x = Number(dir === 'R') - Number(dir === 'L');
-    const y = Number(dir === 'D') - Number(dir === 'U');
-    return advance(run, { x, y, sneak }, sneak && dir !== 'W' ? 0.4 : 0.2);
-  }, start);
-  expect(end).toMatchObject({ phase: 'won', ghost: true, loot: GEMS });
+  expect(play(start, routes[index])).toMatchObject({ phase: 'won', ghost: true, loot: GEMS });
 });
 
 it('lets the player preview sneak range without moving or starting the clock', () => {
@@ -131,8 +119,40 @@ it('lets the player preview sneak range without moving or starting the clock', (
   const hidden = advance(before, { ...stop, sneak: true }, 2);
   expect(hidden.phase).toBe('ready');
   expect(hidden.elapsed).toBe(0);
+  expect(hidden.sneak).toEqual({ mode: 'active', seconds: SNEAK_SECONDS });
   expect(hidden.cameras[0].range).toBeLessThan(before.cameras[0].range);
   expect(advance(hidden, stop, 1)).toEqual(before);
+});
+
+describe('sneak charge', () => {
+  const crouch = { ...stop, sneak: true };
+  const prowl = { ...right, sneak: true };
+
+  it('drains while moving or waiting, restores normal speed and range, and requires a fresh press', () => {
+    const start = first();
+    const moving = advance(start, { ...prowl, x: -1 }, 0.5);
+    expect(moving.sneak.seconds).toBeCloseTo(SNEAK_SECONDS - 0.5);
+    const last = advance(moving, crouch, SNEAK_SECONDS - 0.5 - STEP);
+    expect(last.sneak.mode).toBe('active');
+    expect(last.cameras[0].range).toBeLessThan(start.cameras[0].range);
+    const empty = tick(last, crouch, STEP);
+    expect(empty.sneak).toEqual({ mode: 'spent', seconds: 0 });
+    expect(empty.cameras[0].range).toBe(start.cameras[0].range);
+    const held = advance(empty, crouch, REFILL_SECONDS / 2);
+    expect(held.sneak.mode).toBe('spent');
+    expect(held.sneak.seconds).toBeCloseTo(SNEAK_SECONDS / 2);
+    expect(tick(held, prowl, STEP).player.x - held.player.x).toBeCloseTo(PLAYER_SPEED * STEP);
+    expect(tick(tick(held, stop, STEP), crouch, STEP).sneak.mode).toBe('active');
+    expect(advance(held, stop, REFILL_SECONDS / 2).sneak).toEqual(start.sneak);
+  });
+
+  it('can spend partial refills and never banks extra time', () => {
+    const half = advance(advance(first(), prowl, 0.2), crouch, SNEAK_SECONDS / 2 - 0.2);
+    const recovered = advance(half, { ...right, x: -1 }, 0.5);
+    expect(recovered.sneak.seconds).toBeCloseTo(SNEAK_SECONDS / 2 + 0.5 * SNEAK_SECONDS / REFILL_SECONDS);
+    expect(advance(recovered, crouch, 1).sneak.seconds).toBeCloseTo(recovered.sneak.seconds - 1);
+    expect(advance(recovered, stop, REFILL_SECONDS * 2).sneak.seconds).toBe(SNEAK_SECONDS);
+  });
 });
 
 it('gives the player time to learn about exposure on the first crossing', () => {
@@ -159,6 +179,8 @@ describe('patrols', () => {
     expect(noisy.guards[0].noiseTimer).toBeGreaterThan(0);
     expect(noisy.guards[0].currentAngle).toBeLessThan(-80);
     expect(tick(nearby, { ...right, sneak: true }, STEP).guards[0].noiseTimer).toBe(0);
+    const spent = { ...nearby, sneak: { mode: 'spent', seconds: 0 } } as const;
+    expect(tick(spent, { ...right, sneak: true }, STEP).guards[0].noiseTimer).toBeGreaterThan(0);
     expect(tick(noisy, stop, STEP).guards[0].noiseTimer).toBeLessThan(noisy.guards[0].noiseTimer);
     expect(advance({ ...noisy, player: run.room.start }, stop, 1.1).guards[0].noiseTimer).toBe(0);
   });

@@ -1,4 +1,4 @@
-import { PLAYER_SPEED, RADIUS, SNEAK_RANGE, SNEAK_SPEED, TILE } from './constants';
+import { PLAYER_SPEED, RADIUS, REFILL_SECONDS, SNEAK_RANGE, SNEAK_SECONDS, SNEAK_SPEED, TILE } from './constants';
 import { center, generateLevel, type Route } from './procgen';
 import { bearing, isPointInCone } from './vision';
 import type { CameraDef, CameraState, Feature, GeneratedLevel, GuardDef, GuardState, Point, TileType } from './types';
@@ -10,6 +10,19 @@ export interface Input extends Point {
 export const POWER_SECONDS = 4.5;
 export type Device = Feature | { kind: 'blackout'; linked: readonly [number, number]; until: number };
 
+type Sneak = { mode: 'ready' | 'active' | 'spent'; seconds: number };
+
+// Once empty, recharge even if Shift is still down. Wait for a fresh press
+// so the first sliver of charge doesn't toggle the cat in and out of cover.
+const advanceSneak = (sneak: Sneak, held: boolean, dt: number): Sneak => {
+  if (held && sneak.mode !== 'spent') {
+    const left = sneak.seconds - dt;
+    return left > 1e-9 ? { mode: 'active', seconds: left } : { mode: 'spent', seconds: 0 };
+  }
+  const recharged = sneak.seconds + dt * SNEAK_SECONDS / REFILL_SECONDS;
+  return { mode: held ? 'spent' : 'ready', seconds: recharged >= SNEAK_SECONDS - 1e-9 ? SNEAK_SECONDS : recharged };
+};
+
 export interface Run {
   device: Device;
   route: Route;
@@ -18,7 +31,7 @@ export interface Run {
   player: Point;
   angle: number;
   moving: boolean;
-  sneaking: boolean;
+  sneak: Sneak;
   elapsed: number;
   travel: number;
   exposure: number;
@@ -51,7 +64,7 @@ export const createRun = (route: Route): Run => {
   const room = generateLevel(route);
   return {
     route, room, device: room.feature, phase: 'ready', player: room.start, angle: 0,
-    moving: false, sneaking: false, elapsed: 0, travel: 0,
+    moving: false, sneak: { mode: 'ready', seconds: SNEAK_SECONDS }, elapsed: 0, travel: 0,
     exposure: 0, seenBy: 0, ghost: true, loot: 0, gems: room.gems,
     cameras: room.cameras.map(spawnCamera), guards: room.guards.map(spawnGuard),
   };
@@ -118,13 +131,15 @@ export const exposureRate = (seenBy: number, sneaking: boolean) =>
 export const tick = (run: Run, input: Input, dt: number): Run => {
   if (run.phase === 'caught' || run.phase === 'won') return run;
   const waiting = run.phase === 'ready' && !input.x && !input.y;
-  if (waiting && input.sneak === run.sneaking) return run;
+  if (waiting && input.sneak === (run.sneak.mode === 'active')) return run;
+  const sneak = advanceSneak(run.sneak, input.sneak, waiting ? 0 : dt);
+  const sneaking = sneak.mode === 'active';
   const { grid, exit } = run.room;
   const elapsed = waiting ? 0 : run.elapsed + dt;
-  const step = move(grid, run.player, input, dt);
+  const step = move(grid, run.player, { ...input, sneak: sneaking }, dt);
   const moved = distance(step, run.player);
   const device = run.device;
-  const useDuct = device.kind === 'duct' && input.sneak && distance(step, device.pad) <= 17;
+  const useDuct = device.kind === 'duct' && sneaking && distance(step, device.pad) <= 17;
   const player = useDuct ? device.landing : step;
   const nextDevice: Device =
     device.kind === 'relay' && distance(player, device.pad) <= 17
@@ -135,17 +150,17 @@ export const tick = (run: Run, input: Input, dt: number): Run => {
     const time = cam.phase + elapsed * cam.speed;
     const currentAngle = cam.baseAngle + Math.sin(time) * cam.sweep;
     const offline = nextDevice.kind === 'blackout' && nextDevice.linked.includes(index);
-    const range = offline ? 0 : run.room.cameras[index].range * (input.sneak ? SNEAK_RANGE : 1);
+    const range = offline ? 0 : run.room.cameras[index].range * (sneaking ? SNEAK_RANGE : 1);
     return { ...cam, time, currentAngle, range };
   });
-  if (waiting) return { ...run, cameras, sneaking: input.sneak };
-  const guards = run.guards.map(g => patrol(g, dt, moved && !input.sneak ? player : undefined));
+  if (waiting) return { ...run, cameras, sneak };
+  const guards = run.guards.map(g => patrol(g, dt, moved && !sneaking ? player : undefined));
   let seenBy = 0;
   for (const source of [...cameras, ...guards]) {
     source.detected = isPointInCone(grid, player.x, player.y, source);
     if (source.detected) seenBy++;
   }
-  const exposure = Math.min(1, Math.max(0, run.exposure + dt * exposureRate(seenBy, input.sneak)));
+  const exposure = Math.min(1, Math.max(0, run.exposure + dt * exposureRate(seenBy, sneaking)));
   const gems = run.gems.filter(g => distance(player, g) > 22);
   const escaped = Math.abs(exit.y - player.y) <= TILE && Math.abs(exit.x - player.x) <= TILE / 2;
   const phase = exposure >= 1 ? 'caught' : escaped ? 'won' : 'playing';
@@ -153,6 +168,6 @@ export const tick = (run: Run, input: Input, dt: number): Run => {
     ...run, player, device: nextDevice, cameras, guards, elapsed, phase, exposure, seenBy,
     ghost: run.ghost && !seenBy, gems, loot: run.loot + run.gems.length - gems.length,
     angle: moved ? Math.atan2(input.y, input.x) : run.angle,
-    travel: run.travel + moved, moving: moved > 0, sneaking: input.sneak,
+    travel: run.travel + moved, moving: moved > 0, sneak,
   };
 };

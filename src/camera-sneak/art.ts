@@ -1,44 +1,77 @@
 export type Pen = CanvasRenderingContext2D;
+type Paint = Pen['fillStyle'];
 
-export const rect = (ctx: Pen, color: string, x: number, y: number, w: number, h: number) => {
+// Keep the illustrated edges sharp when the board fills a high-density screen.
+export const boardScale = 2;
+
+export const ink = '#211f23';
+export const paper = '#ffefce';
+export const red = '#ea442a';
+export const gold = '#ffb730';
+
+export const at = (ctx: Pen, x: number, y: number, rotation: number, draw: () => void) => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  draw();
+  ctx.restore();
+};
+
+export const rect = (ctx: Pen, color: Paint, x: number, y: number, w: number, h: number) => {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
 };
 
-export const glow = (ctx: Pen, x: number, y: number, radius: number, color: string) => {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-  g.addColorStop(0, color);
-  g.addColorStop(1, color.slice(0, 7) + '00');
-  ctx.fillStyle = g;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+export const circle = (ctx: Pen, color: Paint, x: number, y: number, rx: number, ry = rx) => {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+  ctx.fill();
 };
 
-export const pixels = (ctx: Pen, rows: string[], palette: Record<string, string>, size = 2) => {
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      const color = palette[row[x]];
-      if (color) rect(ctx, color, x * size, y * size, size, size);
-    }
-  });
+export const shape = (ctx: Pen, fill: Paint | null, path: Path2D | string, stroke?: string, width = 1) => {
+  const p = typeof path === 'string' ? new Path2D(path) : path;
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke(p);
+  }
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill(p);
+  }
 };
 
-const font: Record<string, string> = {
-  A: '0e11111f111111', C: '0f10101010100f', E: '1f10101e10101f', I: '1f04040404041f',
-  K: '11121418141211', M: '111b1515111111', N: '11191915131311', O: '0e11111111110e',
-  R: '1e11111e141211', S: '0f10100e01011e', T: '1f040404040404', U: '1111111111110e',
-  X: '11110a040a1111', Y: '11110a04040404', '!': '04040404040004',
-  '0': '0e11111315110e', '1': '040c040404040e', '2': '1e01010e10101f',
-  '3': '1e01010e01011e', '4': '1212121f020202', '5': '1f10101e01011e', '6': '0e10101e11110e',
+export const caption = (ctx: Pen, text: string, color: string, size: number) => {
+  ctx.font = `900 ${size}px "Avenir Next", Arial, sans-serif`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 1);
 };
 
-export const label = (ctx: Pen, text: string, x: number, y: number, color: string, scale = 2, bold = 0) => {
-  const start = x - Math.floor((text.length * 6 - 1) * scale / 2);
-  [...text].forEach((char, i) => {
-    for (let r = 0; r < 7; r++) {
-      const bits = parseInt(font[char].slice(2 * r, 2 * r + 2), 16);
-      for (let c = 0; c < 5; c++) {
-        if (bits & 16 >> c) rect(ctx, color, start + (i * 6 + c) * scale, y + r * scale, scale + bold, scale);
-      }
-    }
+export const catHead = (ctx: Pen, outline?: string) => {
+  shape(ctx, ink, 'M-14 -13L-4 -6Q0 -7 5 -6L13 -14L14 2Q13 11 1 11Q-12 11 -14 2Z', outline, 3);
+  for (const side of [-1, 1]) {
+    at(ctx, side * 6, 1, side * -0.12, () => {
+      circle(ctx, paper, 0, 0, 4.5, 4.7);
+      circle(ctx, ink, 1.8, -0.2, 1.6, 3.2);
+    });
+    at(ctx, 0, 0, 0, () => {
+      ctx.scale(side, 1);
+      shape(ctx, ink, 'M11 3L21 1L21 2.5ZM10 5L20 6L19 7.4Z');
+    });
+  }
+  shape(ctx, red, 'M-1.6 4L2 4L.2 6Z');
+};
+
+export const jewel = (ctx: Pen, x: number, y: number, scale: number) => {
+  at(ctx, x, y, 0, () => {
+    ctx.scale(scale, scale);
+    shape(ctx, '#225cc2', 'M-14 -3L-8 -10L7 -11L14 -4L0 12Z', ink, 4);
+    shape(ctx, '#7ccdff', 'M-14 -3L-8 -10L7 -11L14 -4Z');
+    shape(ctx, '#fffbed', 'M-7 -3L0 -10L6 -4Z');
+    shape(ctx, '#3893f6', 'M-7 -3L6 -4L0 12Z');
+    shape(ctx, '#203e8c', 'M6 -4H14L0 12Z');
   });
 };

@@ -1,6 +1,6 @@
-import { label, pixels } from './art';
+import { at, catHead, circle, gold, ink, jewel, red, shape } from './art';
 import { bestFor } from './records';
-import { GEMS } from './constants';
+import { GEMS, SNEAK_SECONDS } from './constants';
 import { rooms, type Route } from './procgen';
 import { POWER_SECONDS, type Run } from './run';
 
@@ -10,38 +10,49 @@ const setText = (id: string, text: string) => {
   if (node.textContent !== text) node.textContent = text;
 };
 
-export const logo = () => {
-  const ctx = (element('logo') as HTMLCanvasElement).getContext('2d')!;
-  ctx.clearRect(0, 0, 318, 42);
+const glyphs = {
+  C: 'M18 1L17 10L9 8L8 26L19 23L19 32L6 34L0 30L1 4L6 0Z',
+  A: 'M0 33L4 1L16 0L21 33L14 34L13 28L8 28L7 34ZM8 21L12 21L10 8Z',
+  M: 'M0 33L1 0L9 1L12 13L16 1L23 0L24 34L17 33L17 14L12 28L7 14L7 34Z',
+  E: 'M1 1L18 0L17 8L8 7L8 13L16 12L16 20L8 19L8 26L19 25L18 33L0 34Z',
+  R: 'M1 33L0 1L15 0L19 4L18 17L14 20L21 33L13 34L8 22L8 33ZM7 7V15L12 14V7Z',
+  S: 'M19 1L18 10L8 7L8 12L19 16L18 30L13 34L0 33L1 24L11 27L11 21L1 18L1 4L5 0Z',
+  N: 'M1 0L8 1L14 18L13 0L20 1L20 33L13 34L7 16L7 33L0 34Z',
+  K: 'M0 1L8 0L7 13L14 1L22 1L13 16L22 32L14 34L7 20L8 33L1 34Z'
+};
+
+export const drawHeader = () => {
+  const gem = (element('gem') as HTMLCanvasElement).getContext('2d')!;
+  jewel(gem, 51, 45, 3);
+
+  const canvas = element('logo') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
-  ctx.translate(1, 3);
-  pixels(ctx, [
-    '...www...............',
-    '..wwwwwww............',
-    '.wwwwwwwwwww.........',
-    '.aaswwwwwwwwwww......',
-    '..aaaaswwwwwwwwwww...',
-    '.....aaaaswwwwwwwww..',
-    '.......aaaaaswwwwww..',
-    '.......aa.aaaaasww...',
-    '......aa.....aaa.....',
-    '.....aa........rrrr..',
-    'aa..aa..........rprr.',
-    'aa.aa............rr..',
-    'aaaa.................',
-    'aaa..................',
-    'aa...................',
-  ], { w: '#eaf5ff', a: '#8096b2', s: '#bdcedf', r: '#ff4266', p: '#ffb0a4' });
-  ctx.restore();
-  ctx.setTransform(1, 0, -0.2, 1.25, 7, 6);
-  for (const [text, x, color] of [['CAMERA', 119, '#f2f7ff'], ['SNEAK', 255, '#60f5dc']] as const) {
-    [...text].forEach((char, i) => {
-      const cx = Math.round(x + (i - (text.length - 1) / 2) * 22);
-      label(ctx, char, cx, 3, '#233c56', 3, 2);
-      label(ctx, char, cx, 0, color, 3, 2);
+  ctx.scale(3, 3);
+  at(ctx, 32, 28, -0.13, () => {
+    circle(ctx, gold, 0, 0, 24);
+    ctx.scale(1.2, 1.2);
+    catHead(ctx);
+    shape(ctx, red, 'M-9 9L9 10L8 14L-12 12L-24 17L-21 10L-26 8Z');
+  });
+
+  // Give the paper letters a slightly uneven baseline and tilt.
+  const { C, A, M, E, R, S, N, K } = glyphs;
+  const offsets = [0, -2, 1, 0, -1, 1];
+  const tilts = [-0.05, 0.045, -0.025, 0.06, -0.04, 0.035];
+  const word = (letters: string[], color: string) => {
+    ctx.fillStyle = color;
+    letters.forEach((path, i) => {
+      at(ctx, 0, offsets[i], tilts[i], () => ctx.fill(new Path2D(path), 'evenodd'));
+      ctx.translate(path === M ? 27 : 23, 0);
     });
-  }
-  ctx.resetTransform();
+  };
+  ctx.translate(68, 11);
+  word([C, A, M, E, R, A], ink);
+  ctx.translate(10, 0);
+  word([S, N, E, A, K], red);
+  ctx.restore();
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -71,8 +82,17 @@ export const briefing = (run: Run) => {
   }
 };
 
+const gauge = (id: string, fraction: number) => {
+  const percent = Math.round(fraction * 100);
+  const meter = element(id);
+  if (meter.getAttribute('aria-valuenow') !== String(percent)) {
+    meter.setAttribute('aria-valuenow', String(percent));
+    (meter.firstElementChild as HTMLElement).style.transform = 'scaleX(' + percent / 100 + ')';
+  }
+};
+
 export const hud = (run: Run, racing: boolean) => {
-  const { route, seenBy, exposure } = run;
+  const { route, seenBy, exposure, sneak } = run;
   setText('level', (route.mode === 'remix' ? 'Mix ' : '') + pad(route.level));
   const hint = tip(run);
   const tipNode = element('tip');
@@ -86,14 +106,13 @@ export const hud = (run: Run, racing: boolean) => {
   setText('name', run.room.name);
   setText('time', clock(run.elapsed));
   setText('count', run.loot + '/' + GEMS);
-  setText('status', seenBy > 1 ? 'Overlap!' : seenBy ? 'Spotted!' : run.sneaking ? 'Sneaking' : 'Exposure');
+  setText('status', sneak.mode === 'active' ? 'Sneaking' : sneak.mode === 'spent' ? 'Release'
+    : sneak.seconds < SNEAK_SECONDS ? 'Refilling' : 'Sneak');
+  element('reserve').classList.toggle('low', sneak.mode === 'spent' || sneak.seconds <= 1);
+  gauge('charge', sneak.seconds / SNEAK_SECONDS);
+  setText('danger', seenBy > 1 ? 'Overlap!' : seenBy ? 'Spotted!' : 'Exposure');
   element('risk').classList.toggle('hot', seenBy > 0);
-  const percent = Math.round(exposure * 100);
-  const meter = element('meter');
-  if (meter.getAttribute('aria-valuenow') !== String(percent)) {
-    meter.setAttribute('aria-valuenow', String(percent));
-    (meter.firstElementChild as HTMLElement).style.transform = 'scaleX(' + percent / 100 + ')';
-  }
+  gauge('meter', exposure);
 };
 
 export const finish = (run: Run) => {

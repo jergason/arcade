@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#090e19">
+  <meta name="theme-color" content="#230f19">
   <title>Camera Sneak</title>
 </head>
 <body>
   <main>
     <header>
-      <h1><canvas width="318" height="42" id="logo" aria-label="Camera Sneak">Camera Sneak</canvas></h1>
+      <h1><canvas width="1008" height="168" id="logo" aria-label="Camera Sneak">Camera Sneak</canvas></h1>
       <button id="room" title="Choose a room" aria-label="Choose a room">
         <span id="level"></span><strong id="name"></strong>
         <svg viewBox="0 0 12 8" aria-hidden="true"><path d="m1 1 5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
@@ -19,7 +19,7 @@
         <span>Remix</span>
       </button>
       <div id="loot" title="Optional gems">
-        <svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#ffb323" d="M0 8 8 0h2l8 8-9 10Z"/><path fill="#ffeb78" d="m0 8 8-8h2l8 8Z"/><path fill="#e6791a" d="M9 17V8h9Z"/><path fill="#fffedb" d="m3 7 5-5v3L6 7Z"/></svg>
+        <canvas id="gem" width="102" height="90" aria-hidden="true"></canvas>
         <span id="count">0/3</span>
       </div>
       <div id="clock">
@@ -52,10 +52,17 @@
       </div>
       <span id="best" hidden></span>
       <span id="tip" hidden></span>
-      <div id="risk">
-        <svg viewBox="0 0 22 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 8Q11 -5 21 8Q11 21 1 8Z"/><circle cx="11" cy="8" r="3" fill="currentColor" stroke="none"/></svg>
-        <span id="status">Exposure</span>
-        <div id="meter" role="meter" aria-label="Exposure" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <div id="gauges">
+        <div id="reserve">
+          <svg viewBox="0 0 22 16" aria-hidden="true" fill="currentColor"><ellipse cx="3.5" cy="6" rx="2" ry="2.7" transform="rotate(-25 3.5 6)"/><ellipse cx="8.5" cy="3" rx="2" ry="2.7"/><ellipse cx="13.5" cy="3" rx="2" ry="2.7"/><ellipse cx="18.5" cy="6" rx="2" ry="2.7" transform="rotate(25 18.5 6)"/><path d="M5 11Q11 2 17 11Q20 17 11 15Q2 17 5 11Z"/></svg>
+          <span id="status">Sneak</span>
+          <div id="charge" role="meter" aria-label="Sneak time remaining" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        </div>
+        <div id="risk">
+          <svg viewBox="0 0 22 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 8Q11 -5 21 8Q11 21 1 8Z"/><circle cx="11" cy="8" r="3" fill="currentColor" stroke="none"/></svg>
+          <span id="danger">Exposure</span>
+          <div id="meter" role="meter" aria-label="Exposure" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        </div>
       </div>
     </footer>
     <div id="touch">

@@ -42,7 +42,7 @@ export const bestFor = (route: Route) => route.mode === 'campaign' ? records.get
 
 export const sample = (trace: Trace, run: Run) => {
   if (trace.length > MAX_SAMPLES || run.elapsed * SAMPLE_RATE + 1e-7 < trace.length) return;
-  trace.push([Math.round(run.player.x), Math.round(run.player.y), Number(run.sneaking)]);
+  trace.push([Math.round(run.player.x), Math.round(run.player.y), Number(run.sneak.mode === 'active')]);
 };
 
 export const pacer = (trace: Trace, time: number) => {

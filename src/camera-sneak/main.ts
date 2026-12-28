@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { boardScale } from './art';
 import { WIDTH, HEIGHT } from './constants';
 import { GameScene } from './GameScene';
 import './game.css';
@@ -6,9 +7,9 @@ import './game.css';
 new Phaser.Game({
   type: Phaser.CANVAS,
   parent: 'stage',
-  width: WIDTH,
-  height: HEIGHT,
-  backgroundColor: '#111d30',
+  width: WIDTH * boardScale,
+  height: HEIGHT * boardScale,
+  backgroundColor: '#230f19',
   scene: [GameScene],
   audio: { noAudio: true },
   input: { keyboard: false, mouse: false, touch: false },

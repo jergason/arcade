@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { agentInput, initAgentMode, updateAgentState } from './agentAPI';
-import { HEIGHT, STEP, WIDTH } from './constants';
+import { boardScale } from './art';
+import { REFILL_SECONDS, SNEAK_SECONDS, STEP } from './constants';
 import { rooms, type Route } from './procgen';
 import { bestFor, loadRecords, sample, saveRecord, type Trace } from './records';
 import { renderer } from './render';
 import { createRun, tick, type Input, type Run } from './run';
 import { Sound } from './sound';
-import { type Action, briefing, clock, dialog, element, finish, hud, initialRoute, linkRoom, logo, remix, stages } from './ui';
+import { type Action, briefing, clock, dialog, drawHeader, element, finish, hud, initialRoute, linkRoom, remix, stages } from './ui';
 import { nearestConeDistance } from './vision';
 
 export class GameScene extends Phaser.Scene {
@@ -27,10 +28,12 @@ export class GameScene extends Phaser.Scene {
   private report: ReturnType<typeof finish> | null = null;
 
   create() {
-    this.surface = this.textures.createCanvas('board', WIDTH, HEIGHT)!;
+    const { width, height } = this.scale;
+    this.surface = this.textures.createCanvas('board', width, height)!;
+    this.surface.context.scale(boardScale, boardScale);
     this.add.image(0, 0, 'board').setOrigin(0);
     loadRecords();
-    logo();
+    drawHeader();
     this.bindControls();
     this.loadRoom(initialRoute(new URLSearchParams(location.search)));
     initAgentMode({
@@ -92,7 +95,8 @@ export class GameScene extends Phaser.Scene {
     const chooseRoom = () => stages(this.run, r => this.loadRoom(r), choose ? () => this.hidePanel() : show);
     const show = () => dialog(this.run, 'Paused',
       'Reach the green exit. Grab all three gems unseen for a perfect run.\n' +
-      (briefing(this.run) || 'Striped overlaps fill exposure 3× faster. Sneak to shorten camera range and stay quiet around patrols.'),
+      `Sneak for up to ${SNEAK_SECONDS}s. Stand or run to refill in ${REFILL_SECONDS}s.\n` +
+      (briefing(this.run) || 'Sneaking shortens camera range and silences footsteps. Striped beams fill exposure 3× faster.'),
       [['Resume', () => this.hidePanel()], ['Retry', () => this.retry()],
         ['Rooms', chooseRoom], ...this.raceActions()]);
     if (choose) chooseRoom();
@@ -176,10 +180,7 @@ export class GameScene extends Phaser.Scene {
       this.soundFx.play('retry');
     });
     click('retry', () => this.retry());
-    click('sneak', () => {
-      this.sneak = !this.sneak;
-      element('sneak').setAttribute('aria-pressed', String(this.sneak));
-    });
+    click('sneak', () => this.setSneak(!this.sneak));
     const stick = element('stick');
     const drag = (e: PointerEvent) => {
       if (e.pointerId !== this.finger) return;
@@ -213,10 +214,14 @@ export class GameScene extends Phaser.Scene {
     this.drawStick();
   }
 
+  private setSneak(on: boolean) {
+    this.sneak = on;
+    element('sneak').setAttribute('aria-pressed', String(on));
+  }
+
   private resetInput() {
     this.keys.clear();
-    this.sneak = false;
-    element('sneak').setAttribute('aria-pressed', 'false');
+    this.setSneak(false);
     this.resetStick();
   }
 
@@ -254,6 +259,7 @@ export class GameScene extends Phaser.Scene {
       sample(this.trace, this.run);
       this.timeBank -= STEP;
     }
+    if (this.sneak && this.run.sneak.mode === 'spent') this.setSneak(false);
     if (this.run.device.kind !== before.device.kind) {
       this.soundFx.play(before.device.kind === 'duct' ? 'duct'
         : before.device.kind === 'blackout' ? 'restore' : 'blackout');
@@ -285,7 +291,7 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = r.player;
     updateAgentState({
       route: r.route, device: r.device, room: r.room,
-      playerX: x, playerY: y, playerAngle: r.angle, moving: r.moving, sneaking: r.sneaking,
+      playerX: x, playerY: y, playerAngle: r.angle, moving: r.moving, sneak: r.sneak,
       cams: r.cameras, guards: r.guards, exitX: r.room.exit.x, exitY: r.room.exit.y,
       caught: r.phase === 'caught', won: r.phase === 'won', exposure: r.exposure, seenBy: r.seenBy,
       ghost: r.ghost, gems: r.gems, level: r.route.level, elapsed: r.elapsed, grid: r.room.grid,

@@ -1,214 +1,169 @@
-import { COLS, HEIGHT, ROWS, TILE, WIDTH } from './constants';
-import { type Pen, glow, label, rect } from './art';
+import { at, boardScale, circle, gold, ink, paper, rect, shape, type Pen } from './art';
+import { HEIGHT, ROWS, TILE, WIDTH } from './constants';
 import type { Run } from './run';
 
-const hash = (x: number, y: number) => {
-  const n = Math.sin(x * 32.75 + y * 6.93) * 43758.545;
-  return n - Math.floor(n);
-};
+const brass = '#e8af5d';
+const velvet = '#371422';
 
-const deck = (ctx: Pen, c: number, r: number) => {
-  const n = hash(c, r);
-  rect(ctx, ['#182539', '#19283c', '#19263a', '#1b293e'][Math.floor(n * 4)], 0, 0, 31, 31);
-  rect(ctx, '#25354a', 1, 0, 29, 1);
-  rect(ctx, '#0e1929', 0, 0, 2, 2);
-  rect(ctx, '#314056', 0, 2, 2, 1);
-  if (n < 0.055) {
-    rect(ctx, '#2a3c50', 3, 5, 26, 22);
-    rect(ctx, '#101a2b', 3, 4, 26, 22);
-    for (let i = 0; i < 5; i++) rect(ctx, '#243245', 5, 6 + i * 4, 22, 2);
-  }
-  if (n > 0.8) {
-    for (let i = 0; i < 4; i++) {
-      rect(ctx, '#819dc017', Math.floor(n * 14) + i * 2, Math.floor(n * 20) - i * 2, 3, 2);
-    }
-  }
-};
-
-const crate = (ctx: Pen) => {
-  rect(ctx, '#0a1020', 0, 0, 64, 64);
-  rect(ctx, '#3e2a2b', 2, 2, 60, 60);
-  rect(ctx, '#855136', 2, 2, 60, 54);
-  rect(ctx, '#b67a48', 4, 2, 56, 50);
-  rect(ctx, '#503332', 8, 6, 48, 42);
-  rect(ctx, '#815036', 10, 10, 44, 38);
-  for (let i = 0; i < 4; i++) rect(ctx, '#613c32', 10, 16 + i * 10, 44, 2);
-  for (let i = 0; i < 20; i++) {
-    for (const x of [8 + i * 2, 48 - i * 2]) {
-      rect(ctx, '#533633', x, 8 + i * 2, 8, 4);
-      rect(ctx, '#aa693f', x, 6 + i * 2, 8, 4);
-      rect(ctx, '#c8884d', x, 6 + i * 2, 6, 2);
-    }
-  }
-  rect(ctx, '#e2a766', 4, 2, 56, 2);
-  rect(ctx, '#da9856', 6, 48, 52, 2);
-  for (const x of [2, 52]) {
-    for (const y of [2, 44]) {
-      rect(ctx, '#202737', x, y, 10, 12);
-      rect(ctx, '#526071', x, y, 10, 8);
-      rect(ctx, '#91a2ac', x, y, 10, 2);
-      rect(ctx, '#182334', x + 4, y + 4, 2, 2);
-    }
-    rect(ctx, '#1c2434', x, 54, 10, 8);
-  }
-  rect(ctx, '#e7c38b', 37, 35, 14, 9);
-  for (let x = 39; x < 50; x += 3) rect(ctx, '#3b3040', x, 37, 1, 4);
-};
-
-const vent = (ctx: Pen) => {
-  rect(ctx, '#080e1c', 0, 0, 64, 64);
-  rect(ctx, '#1b2c43', 2, 2, 60, 60);
-  rect(ctx, '#415975', 2, 2, 60, 50);
-  rect(ctx, '#66809b', 2, 2, 60, 2);
-  rect(ctx, '#0b1829', 6, 6, 52, 42);
-  for (let i = 0; i < 6; i++) {
-    rect(ctx, '#273a51', 8, 8 + i * 6, 48, 4);
-    rect(ctx, '#506887', 8, 8 + i * 6, 48, 2);
-  }
-  rect(ctx, '#192e46', 30, 8, 4, 38);
-  for (let i = 0; i < 5; i++) rect(ctx, '#83b6cd', 8 + i * 4, 56, 2, 2);
-  rect(ctx, '#f3ae5e', 48, 56, 8, 2);
-};
-
-const stripes = (ctx: Pen, x: number, y: number, width: number) => {
-  rect(ctx, '#131d2b', x, y, width, 6);
-  for (let dx = 0; dx <= width - 10; dx += 12) {
-    for (let i = 0; i < 3; i++) rect(ctx, '#c39647', x + dx + 4 - i * 2, y + i * 2, 6, 2);
-  }
-};
-
-const bulkhead = (ctx: Pen, tiles: string[], c: number, r: number) => {
-  const steel = (x: number, y: number) => '#v^<>E'.includes(tiles[y]?.[x] ?? '');
-  const n = hash(c, r);
-  const face = !steel(c, r + 1) || r === ROWS - 1;
-  const h = face ? 20 : 32;
-  rect(ctx, '#101929', 0, 0, 32, 32);
-  rect(ctx, n > 0.45 ? '#344864' : '#314560', 0, 0, 32, h);
-  if (!steel(c - 1, r) || c === 0) {
-    rect(ctx, '#0b1527', 0, 0, 4, h);
-    rect(ctx, '#627d99', 2, 0, 3, h);
-  }
-  if (!steel(c + 1, r) || c === COLS - 1) {
-    rect(ctx, '#18253e', 27, 0, 5, h);
-    rect(ctx, '#526985', 27, 0, 2, h);
-  }
-  if (!steel(c, r - 1) || !r) {
-    rect(ctx, '#0c172b', 0, 0, 32, 2);
-    rect(ctx, '#6883a0', 2, 2, 28, 2);
-  }
-  rect(ctx, '#1c304a', 6, 5, 2, 2);
-  rect(ctx, '#536c87', 6, 7, 2, 1);
-  rect(ctx, '#1c304a', 23, h - 6, 2, 2);
-  if (face) {
-    rect(ctx, '#59718b', 0, 18, 32, 2);
-    rect(ctx, '#1e304b', 0, 22, 30, 7);
-    rect(ctx, '#304666', 4, 22, 22, 2);
-    rect(ctx, '#090f20', 0, 30, 32, 2);
-    if (n < 0.25 && tiles[r][c] === '#') stripes(ctx, 3, 11, 24);
-  } else if (n < 0.23) {
-    rect(ctx, '#1b2e48', 8, 10, 16, 14);
-    for (let i = 0; i < 3; i++) rect(ctx, '#455c77', 10, 12 + i * 4, 12, 2);
-  }
-};
-
-// Change the ambient light without tinting the danger or pickup colors.
-const lighting: Record<string, [string, string]> = {
-  'Loading Bay': ['#263e63', '#4cdfff'],
-  'Split Signal': ['#3c2865', '#ba91ff'],
-  'Night Shift': ['#0d4147', '#4ae3cd'],
-  'Switchyard': ['#503429', '#ffae52'],
-  'Cross Talk': ['#272961', '#6ba4ff'],
-  Lockdown: ['#532341', '#ff81b2'],
-  'Power Cut': ['#143c55', '#4ce1ff'],
-  Bypass: ['#41265c', '#c09aff'],
-  Watchtower: ['#443034', '#ffb968'],
-  Switchback: ['#12473f', '#78f7b5'],
-};
-
-const light = (ctx: Pen, x: number, y: number, tint: string) => {
-  rect(ctx, '#091224', x - 19, y - 4, 38, 10);
-  rect(ctx, '#267aa4', x - 15, y - 2, 30, 6);
-  rect(ctx, tint, x - 13, y - 2, 26, 4);
-  rect(ctx, '#e4fffd', x - 12, y - 2, 24, 2);
-  glow(ctx, x, y, 33, tint + '60');
-  glow(ctx, x, y + 18, 80, tint + '30');
-};
-
-// The floor and all its detail are painted once on entry, behind moving light.
-export const scenery = (run: Run): HTMLCanvasElement => {
-  const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
-  const ctx = canvas.getContext('2d')!;
-  const { tiles, grid, name } = run.room;
-  const [ambient, tint] = lighting[name];
-  const eachTile = (paint: (c: number, r: number, s: string) => void) =>
-    tiles.forEach((line, r) => [...line].forEach((s, c) => {
-      ctx.setTransform(1, 0, 0, 1, c * TILE, r * TILE);
-      paint(c, r, s);
-    }));
-  rect(ctx, '#101d30', 0, 0, WIDTH, HEIGHT);
-  eachTile((c, r) => deck(ctx, c, r));
-  ctx.resetTransform();
-  for (const y of [5 * TILE, 10 * TILE]) {
-    for (let x = TILE; x < WIDTH - TILE; x += 24) rect(ctx, '#59637655', x, y, 14, 2);
-  }
-  if (run.route.mode === 'campaign') {
-    label(ctx, String(run.route.level).padStart(2, '0'), 154, 188, '#34445a', 4, 1);
-    rect(ctx, '#34445a', 132, 220, 45, 3);
-  }
-  for (let i = 0; i < 2200; i++) {
-    rect(ctx, i % 2 ? '#b1caef0d' : '#08122744', Math.floor(hash(i, 2) * WIDTH),
-      Math.floor(hash(i, 5) * HEIGHT), 1 + i % 4, 1 + i % 2);
-  }
-  eachTile((c, r) => {
-    if (grid[r][c] !== 1) return;
-    rect(ctx, '#02081a7a', 6, 9, 32, 32);
-    rect(ctx, '#02091b50', 0, 4, 32, 32);
+const fan = (ctx: Pen, x: number, y: number, size: number, color: string) => {
+  at(ctx, x, y, 0, () => {
+    ctx.scale(size, size);
+    for (let i = -3; i <= 3; i++) at(ctx, 0, 0, i * 0.38, () => {
+      ctx.scale(1, 1 - Math.abs(i) * 0.115);
+      shape(ctx, color, 'M0 0L-2 -13L0 -17L2 -13Z');
+    });
   });
-  eachTile((c, r, s) => {
-    if (grid[r][c] !== 1) return;
-    if (s !== 'X' && s !== 'H') bulkhead(ctx, tiles, c, r);
-    else if (tiles[r - 1]?.[c] !== s && tiles[r][c - 1] !== s) (s === 'X' ? crate : vent)(ctx);
-  });
-  ctx.resetTransform();
-  // Bolt a few control boxes to broad wall faces.
-  for (let r = 1; r < ROWS - 2; r += 2) {
-    for (let c = 1; c < COLS - 2; c += 3) {
-      if (tiles[r].slice(c, c + 2) !== '##' || tiles[r + 1].slice(c, c + 2) !== '##') continue;
-      const x = c * TILE + 10;
-      const y = r * TILE + 8;
-      rect(ctx, '#192944', x, y, 40, 28);
-      rect(ctx, '#506781', x + 2, y + 2, 36, 22);
-      rect(ctx, '#23334c', x + 4, y + 4, 32, 16);
-      for (let i = 0; i < 3; i++) {
-        rect(ctx, '#384d68', x + 6, y + 6 + i * 4, 16, 2);
-        rect(ctx, i === 0 ? tint : '#65788b', x + 27, y + 6 + i * 4, 6, 2);
+};
+
+const safe = (ctx: Pen) => {
+  rect(ctx, ink, -32, -32, 64, 64);
+  rect(ctx, brass, -28, -28, 56, 56);
+  rect(ctx, '#52313a', -26, -26, 52, 52);
+  for (const y of [-16, 5]) rect(ctx, brass, -29, y, 7, 11);
+  circle(ctx, ink, 2, 2, 20);
+  circle(ctx, brass, 2, 0, 17);
+  circle(ctx, ink, 2, 0, 12);
+  for (let i = 0; i < 12; i++) at(ctx, 2, 0, i * Math.PI / 6, () => rect(ctx, velvet, -1, 12, 2, 3));
+  circle(ctx, '#aa7547', 2, 0, 7);
+  shape(ctx, paper, 'M2 1L7 -10L10 -8Z');
+};
+
+const trunk = (ctx: Pen) => {
+  shape(ctx, '#85302b', 'M-30 -25L30 -27L29 29L-30 28Z', ink, 4);
+  shape(ctx, '#d78840', 'M-30 -25L30 -27L29 21L-30 23Z');
+  shape(ctx, '#ebaa56', 'M-29 -25L30 -27L29 -22L-29 -21Z');
+  shape(ctx, null, 'M-6 -24V-30H6V-24', ink, 4);
+  for (const x of [-18, 18]) {
+    rect(ctx, '#633728', x - 3, -25, 6, 53);
+    rect(ctx, ink, x - 4, 7, 8, 10);
+    rect(ctx, gold, x - 3, 9, 6, 4);
+  }
+  fan(ctx, 0, 5, 1.15, '#79352a');
+  fan(ctx, 0, 5, 0.7, paper);
+};
+
+const floor = (ctx: Pen) => {
+  const carpet = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  carpet.addColorStop(0, '#e4a660');
+  carpet.addColorStop(0.36, '#ffdfaa');
+  carpet.addColorStop(0.66, '#ffe4b6');
+  carpet.addColorStop(1, '#efb36b');
+  rect(ctx, carpet, 0, 0, WIDTH, HEIGHT);
+  for (let y = 0; y <= HEIGHT; y += TILE) {
+    for (let x = 0; x <= WIDTH; x += TILE) at(ctx, x, y, 0, () => {
+      if ((x + y) % (2 * TILE)) {
+        shape(ctx, '#fff3c424', 'M0 -31L31 0L0 31L-31 0Z', '#ae6d321f');
+      } else {
+        shape(ctx, '#ae6d322e', 'M0 -4L2 0L0 4L-2 0Z');
+      }
+    });
+  }
+};
+
+const drapes = (ctx: Pen, room: Run['room']) => {
+  rect(ctx, velvet, 0, 0, WIDTH, HEIGHT);
+  for (let x = 0; x < WIDTH; x += 16) {
+    const fold = ctx.createLinearGradient(x, 0, x + 16, 0);
+    fold.addColorStop(0, '#460f23');
+    fold.addColorStop(0.42, '#9f2940');
+    fold.addColorStop(1, '#340e21');
+    rect(ctx, fold, x, 0, 16, HEIGHT);
+  }
+  const shadow = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  shadow.addColorStop(0, '#200e1a9d');
+  shadow.addColorStop(0.15, '#200e1a0c');
+  shadow.addColorStop(0.38, '#200e1acd');
+  shadow.addColorStop(1, '#1e101bec');
+  rect(ctx, shadow, 0, 0, WIDTH, HEIGHT);
+
+  for (const row of [1, ROWS - 2]) {
+    const line = room.grid[row].map(v => v === 1 ? '#' : '.').join('');
+    for (const group of line.matchAll(/#{2,}/g)) {
+      const x = group.index! * TILE;
+      const width = group[0].length * TILE;
+      if (row === 1) {
+        at(ctx, x + 8, 0, 0, () => {
+          const w = (width - 16) / 2;
+          const swag = `M0 0Q${w / 2} 56 ${w} 0Q${1.5 * w} 56 ${2 * w} 0`;
+          shape(ctx, null, swag, velvet, 5);
+          shape(ctx, null, swag, brass, 1.5);
+          for (const dx of [0.5, 1.5]) circle(ctx, brass, w * dx, 28, 2.2);
+        });
+      } else {
+        const scale = Math.min(3.5, width / 29);
+        fan(ctx, x + width / 2, HEIGHT - 10, scale, '#b07848');
+        fan(ctx, x + width / 2, HEIGHT - 10, scale * 0.65, velvet);
       }
     }
   }
-  // Top and bottom cable runs, broken up by clamps and warning bands.
-  for (const y of [6, HEIGHT - 24]) {
-    rect(ctx, '#121f35', 4, y, WIDTH - 8, 12);
-    for (const dy of [2, 8]) {
-      rect(ctx, '#364e6b', 4, y + dy, WIDTH - 8, 4);
-      rect(ctx, '#546b89', 4, y + dy, WIDTH - 8, 1);
+  for (const y of [10, HEIGHT - 10]) {
+    rect(ctx, brass, 0, y, WIDTH, 1.4);
+    for (let x = TILE; x < WIDTH; x += TILE * 3) at(ctx, x, y, 0, () => {
+      const light = ctx.createRadialGradient(0, 0, 2, 0, 0, 46);
+      light.addColorStop(0, '#ffc966a6');
+      light.addColorStop(0.35, '#fe932e42');
+      light.addColorStop(1, '#fe932e00');
+      circle(ctx, light, 0, 0, 46);
+      shape(ctx, paper, 'M0 -6L4 0L0 6L-4 0Z', brass, 2);
+    });
+  }
+};
+
+const grain = (ctx: Pen) => {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 192;
+  const brush = tile.getContext('2d')!;
+  const dots = brush.createImageData(tile.width, tile.height);
+  let seed = 2355;
+  for (let i = 0; i < dots.data.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const tone = seed >>> 31 ? 255 : 25;
+    dots.data.fill(tone, i, i + 3);
+    dots.data[i + 3] = (seed >>> 8) % 24;
+  }
+  brush.putImageData(dots, 0, 0);
+  rect(ctx, ctx.createPattern(tile, 'repeat')!, 0, 0, WIDTH, HEIGHT);
+};
+
+export const scenery = ({ room }: Run) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH * boardScale;
+  canvas.height = HEIGHT * boardScale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(boardScale, boardScale);
+  floor(ctx);
+
+  const walls = new Path2D();
+  const edges = new Path2D();
+  room.grid.forEach((row, j) => row.forEach((tile, i) => {
+    if (tile !== 1) return;
+    walls.rect(i * TILE, j * TILE, TILE, TILE);
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      if ((room.grid[j + dy]?.[i + dx] ?? 1) === 1) continue;
+      const x = (i + (dx + 1) / 2) * TILE;
+      const y = (j + (dy + 1) / 2) * TILE;
+      edges.moveTo(x - dy * TILE / 2, y - dx * TILE / 2);
+      edges.lineTo(x + dy * TILE / 2, y + dx * TILE / 2);
     }
-    for (let x = 8; x < WIDTH; x += 64) {
-      rect(ctx, '#15253d', x, y - 2, 12, 16);
-      rect(ctx, '#465e7a', x + 2, y - 2, 8, 14);
-      rect(ctx, '#678099', x + 2, y - 2, 8, 2);
-    }
-  }
-  if (name !== 'Loading Bay') {
-    ctx.globalCompositeOperation = 'color';
-    rect(ctx, ambient + 'a8', 0, 0, WIDTH, HEIGHT);
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  for (const c of [2, 10, 17, 28]) {
-    const top = grid.findIndex(row => row[c] !== 1);
-    if (tiles[top - 1]?.[c] === '#') light(ctx, c * TILE + 16, top * TILE - 8, tint);
-  }
-  for (const c of [4, 16, 23, 29]) light(ctx, c * TILE, HEIGHT - 11, tint);
+  }));
+  at(ctx, 6, 7, 0, () => shape(ctx, '#78384349', walls));
+  ctx.save();
+  ctx.clip(walls);
+  drapes(ctx, room);
+  ctx.lineCap = 'square';
+  shape(ctx, null, edges, ink, 19);
+  shape(ctx, null, edges, brass, 14);
+  shape(ctx, null, edges, velvet, 10);
+  shape(ctx, null, edges, '#a4583d', 5);
+  shape(ctx, null, edges, ink, 3);
+  ctx.restore();
+
+  room.tiles.forEach((row, j) => [...row].forEach((tile, i) => {
+    if (tile !== 'X' && tile !== 'H') return;
+    if (row[i - 1] === tile || room.tiles[j - 1]?.[i] === tile) return;
+    at(ctx, (i + 1) * TILE, (j + 1) * TILE, tile === 'X' ? 0.023 : -0.016,
+      () => tile === 'X' ? trunk(ctx) : safe(ctx));
+  }));
+  grain(ctx);
   return canvas;
 };

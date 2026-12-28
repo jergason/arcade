@@ -1,36 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import { GEMS, SNEAK_SPEED, STEP, TILE } from '../constants';
+import { GEMS, PLAYER_SPEED, SNEAK_SECONDS, SNEAK_SPEED, TILE } from '../constants';
 import { assess } from '../quality';
 import { bestFor, pacer, saveRecord, type Trace } from '../records';
 import { planRemix } from '../remix';
-import { createRun, POWER_SECONDS, tick, type Run } from '../run';
+import { createRun, POWER_SECONDS, type Run } from '../run';
 import type { Point } from '../types';
 import { initialRoute } from '../ui';
+import { advance, play } from './replay';
 
 const start = (level: number, seed = 123) => createRun({ mode: 'remix', seed, level });
 
-const move = (run: Run, x: number, y: number, seconds: number, sneak = true) => {
-  for (let i = 0; i < Math.round(seconds / STEP); i++) run = tick(run, { x, y, sneak }, STEP);
-  return run;
+const beat = TILE / PLAYER_SPEED;
+const actions = [
+  { walk: true, sneak: false, beats: 1 },
+  { walk: false, sneak: false, beats: 1 },
+  { walk: true, sneak: true, beats: PLAYER_SPEED / SNEAK_SPEED },
+  { walk: false, sneak: true, beats: 1 },
+];
+
+// Keep the generator's route and gem arrival times. Between gems the player
+// can run, wait in cover or spend sneak time. At the same tile and time,
+// keep the quiet route with the most charge left for the next crossing.
+const cross = (start: Run, steps: Point[], seconds: number) => {
+  const beats = Math.round(seconds / beat);
+  const states = Array.from({ length: beats + 1 }, () => new Map<number, Run>());
+  states[0].set(0, start);
+  for (let t = 0; t < beats; t++) {
+    for (const [i, run] of states[t]) {
+      for (const { walk, sneak, beats: cost } of actions) {
+        if (walk ? !steps[i] : run.phase === 'ready') continue;
+        const end = t + cost;
+        const tile = walk ? i + 1 : i;
+        if (end + steps.length - tile > beats) continue;
+        const best = states[end].get(tile);
+        if (best && best.sneak.seconds >= (sneak ? run.sneak.seconds : SNEAK_SECONDS)) continue;
+        const direction = walk ? steps[i] : { x: 0, y: 0 };
+        const next = advance(run, { ...direction, sneak }, beat * cost);
+        if (!next.ghost || next.guards.some(g => g.noiseTimer) || next.sneak.mode === 'spent') continue;
+        if (!best || best.sneak.seconds < next.sneak.seconds) states[end].set(tile, next);
+      }
+    }
+  }
+  const result = states[beats].get(steps.length);
+  if (!result) throw new Error(`No quiet route from ${JSON.stringify(start.player)} in ${seconds}s`);
+  return result;
 };
 
-// Only the planned waypoints and waits come from the generator. Reproduce
-// them through player controls, including collisions, patrols and pickups.
 const replay = (seed: number, level: number, delay: number) => {
   const { legs } = planRemix(seed, level);
   let run = start(level, seed);
-  const walk = (to: Point) => {
-    const dx = Math.round(to.x - (run.player.x / TILE - 0.5));
-    const dy = Math.round(to.y - (run.player.y / TILE - 0.5));
-    run = move(run, Math.sign(dx), Math.sign(dy), Math.hypot(dx, dy) * TILE / SNEAK_SPEED);
+  const tile = (p: Point) => ({ x: p.x / TILE - 0.5, y: p.y / TILE - 0.5 });
+  let cursor = tile(run.player);
+  const walk = (to: Point): Point[] => {
+    const dx = to.x - cursor.x, dy = to.y - cursor.y;
+    cursor = to;
+    return Array.from({ length: Math.hypot(dx, dy) }, () => ({ x: Math.sign(dx), y: Math.sign(dy) }));
   };
+  let steps: Point[] = [];
   for (const [i, leg] of legs.entries()) {
-    walk(leg.from);
-    run = move(run, 0, 0, leg.wait + (i === 0 ? delay : 0));
-    walk(leg.to);
+    steps.push(...walk(leg.from), ...walk(tile(run.room.gems[i])));
+    run = cross(run, steps, steps.length * TILE / SNEAK_SPEED + leg.wait + (i === 0 ? delay : 0));
+    steps = walk(leg.to);
   }
-  walk({ x: run.room.exit.x / TILE - 0.5, y: run.room.exit.y / TILE - 0.5 });
-  return run;
+  steps.push(...walk(tile(run.room.exit)));
+  return cross(run, steps, steps.length * TILE / SNEAK_SPEED);
 };
 
 describe('Remix', () => {
@@ -59,47 +92,37 @@ describe('Remix', () => {
     expect(layouts.size).toBeGreaterThan(90);
   });
 
-  it('admits a perfect run with some leeway on either side of the planned time', () => {
+  it.each([-0.2, 0.2])('admits perfect runs with a %ss shift in crossing times', delay => {
     for (let seed = 0; seed < 48; seed++) {
       const level = 1 + seed % 11;
-      for (const delay of [-0.2, 0.2]) {
-        expect(replay(seed, level, delay), `seed ${seed}, room ${level}, delay ${delay}`)
-          .toMatchObject({ phase: 'won', ghost: true, loot: GEMS });
-      }
+      expect(replay(seed, level, delay), `seed ${seed}, room ${level}`)
+        .toMatchObject({ phase: 'won', ghost: true, loot: GEMS });
     }
   });
 
   it('allows a shorter escape via the relay and restores the two linked cameras if you linger', () => {
-    let run = move(start(1), 0, 1, 0.8);
-    run = move(run, 0, 0, 1.4);
-    run = move(run, 1, 0, 4);
-    run = move(run, 0, 0, 4);
-    run = move(run, 0, 1, 0.4);
-    run = move(run, 1, 0, 2);
+    const run = play(start(1), 'ddwwwwwWWWWRRrrrrrRRRWWWWWwwwwwwwwWWWWWWWWWWDWWRrrrr');
     expect(run.device.kind).toBe('blackout');
     expect(run.cameras.map(cam => cam.range === 0)).toEqual([false, false, false, true, true]);
-    run = move(run, 1, 0, 1.2);
-    run = move(run, 0, -1, 0.6, false);
-    const wait = move(run, 0, 0, POWER_SECONDS);
+    const pastSwitch = play(run, 'rrrUUU');
+    const wait = advance(pastSwitch, { x: 0, y: 0, sneak: true }, POWER_SECONDS);
     expect(wait.device.kind).toBe('none');
     expect(wait.cameras.every(cam => cam.range > 0)).toBe(true);
-    run = move(run, 1, 0, 2, false);
-    run = move(run, 0, 1, 0.4, false);
-    expect(run).toMatchObject({ phase: 'won', ghost: true, loot: 2 });
-    expect(run.elapsed).toBeLessThan(replay(123, 1, 0).elapsed);
+    const escaped = play(pastSwitch, 'RRRRRRRRRRDD');
+    expect(escaped).toMatchObject({ phase: 'won', ghost: true, loot: 2 });
+    expect(escaped.elapsed).toBeLessThan(replay(123, 1, 0).elapsed);
   });
 
   it('only enters the one-way vent while sneaking and skips loot', () => {
-    let run = move(start(2), 0, -1, 0.8);
-    run = move(run, 0, 0, 2);
-    run = move(run, 1, 0, 4);
-    run = move(run, 0, 1, 0.8);
-    expect(move(run, 1, 0, 0.4, false).device.kind).toBe('duct');
-    run = move(run, 1, 0, 1);
-    expect(run.device.kind).toBe('none');
-    run = move(run, 0, -1, 0.8);
-    expect(run).toMatchObject({ phase: 'won', ghost: true, loot: 1 });
-    expect(run.elapsed).toBeLessThan(replay(123, 2, 0).elapsed);
+    const approach = play(start(2), 'uuwwwwwwwwwWWWRRrrrrrrrRWWWDD');
+    expect(play(approach, 'RR').device.kind).toBe('duct');
+    const spent = { ...approach, sneak: { mode: 'spent', seconds: 0 } } as const;
+    expect(play(spent, 'r').device.kind).toBe('duct');
+    const vent = play(approach, 'rr');
+    expect(vent.device.kind).toBe('none');
+    const escaped = play(vent, 'uu');
+    expect(escaped).toMatchObject({ phase: 'won', ghost: true, loot: 1 });
+    expect(escaped.elapsed).toBeLessThan(replay(123, 2, 0).elapsed);
   });
 
   it('keeps replays distinct by seed and room, without racing through walls at a vent', () => {
