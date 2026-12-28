@@ -38,6 +38,7 @@ import {
 import { ENEMY_STATS, generateLevel, type Point, type EnemyDef, type PowerupDef } from './levelgen';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
 import { aim, clamp, fissure, makeBoss, updateBoss, type Boss, type HostileShot } from './boss';
+import { titanFists } from './titan';
 
 export interface Input {
   axis: -1 | 0 | 1;
@@ -103,6 +104,7 @@ export interface Plant extends Point {
   jiggle: number;
 }
 export interface Shot extends Point {
+  originY: number;
   vx: number;
   vy: number;
   kind: 'bolt' | 'pistol' | 'flame' | 'missile' | HostileShot;
@@ -229,6 +231,7 @@ export class Run {
   private dashHit = false;
   private queuedAction: { type: 'dash' | 'shoot'; untilMs: number } | null = null;
   private flameBossTick = 0;
+  private armorHintShown = false;
   private prevStruggleAxis = 0;
 
   constructor(
@@ -743,6 +746,7 @@ export class Run {
     const shot: Shot = {
       x: pos.x,
       y: pos.y,
+      originY: pos.y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       kind,
@@ -776,7 +780,11 @@ export class Run {
         );
       })
       .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-    const angle = target ? aim(muzzle, target) : p.facing === 1 ? 0 : Math.PI;
+    // Keep shots level with the exposed crown during a jump, even with aim assist.
+    const point = target && this.boss?.type === 'titan'
+      ? { x: target.x, y: clamp(muzzle.y, target.y - 40, target.y) }
+      : target;
+    const angle = point ? aim(muzzle, point) : p.facing === 1 ? 0 : Math.PI;
 
     if (this.lamp) {
       this.shoot(muzzle, angle, 470, 'pistol');
@@ -858,7 +866,29 @@ export class Run {
     if (dash) this.player.cooldown = this.player.dash;
   }
 
-  private explode(pos: Point) {
+  private hitBoss(b: Boss, impact: Shot | Run['player'], damage: number, flash: number) {
+    // Both ends of the shot must clear the plates. Spread and rising flames
+    // can't sneak up under the crown, even if the marine jumps after firing.
+    const originY = 'originY' in impact ? impact.originY : impact.y;
+    if (b.type === 'titan' && Math.max(impact.y, originY) > b.y - 12) {
+      this.burst(impact, '#99caff', 5);
+      if (!this.armorHintShown) {
+        this.armorHintShown = true;
+        this.caption({ x: b.arena + 380, y: 186 }, 'JUMP AND FIRE AT THE CROWN', '#86ffef');
+      }
+      return false;
+    }
+
+    const before = b.hp;
+    b.hp = Math.max(0, b.hp - damage);
+    b.flash = flash;
+    if (b.type === 'overlord' && 'kind' in impact && before > BOSS_HP.overlord / 2 && b.hp <= BOSS_HP.overlord / 2)
+      this.caption(this.player, 'JUMP AND FIRE', '#8ef8ff');
+    this.sounds.push('bossHit');
+    return true;
+  }
+
+  private explode(pos: Shot) {
     this.explosions.push({ x: pos.x, y: pos.y, radius: MISSILE_BLAST_RADIUS, time: 300, maxTime: 300 });
     this.shake = 220;
     this.burst(pos, '#ff6834', 22);
@@ -873,15 +903,8 @@ export class Run {
           this.burst({ x: w.x, y: FLOOR - 48 }, '#63eeff', 10);
         }
       }
-      if (b.hp > 0 && Math.hypot(b.x - pos.x, b.y - pos.y) <= MISSILE_BLAST_RADIUS + Math.max(b.rx, b.ry)) {
-        const before = b.hp;
-        b.hp = Math.max(0, b.hp - MISSILE_BOSS_DAMAGE);
-        b.flash = 140;
-        if (b.type === 'overlord' && before > BOSS_HP.overlord / 2 && b.hp <= BOSS_HP.overlord / 2) {
-          this.caption(this.player, 'JUMP AND FIRE', '#8ef8ff');
-        }
-        this.sounds.push('bossHit');
-      }
+      if (b.hp > 0 && Math.hypot(b.x - pos.x, b.y - pos.y) <= MISSILE_BLAST_RADIUS + Math.max(b.rx, b.ry))
+        this.hitBoss(b, pos, MISSILE_BOSS_DAMAGE, 140);
     }
 
     for (const e of this.enemies) {
@@ -1173,14 +1196,7 @@ export class Run {
 
     if (s.kind === 'flame') {
       if (b && b.hp > 0 && near(b, s, b.rx + 12, b.ry + 8)) {
-        if (!this.flameBossTick) {
-          b.flash = 55;
-          b.hp--;
-          this.flameBossTick = 110;
-          if (b.type === 'overlord' && b.hp === BOSS_HP.overlord / 2)
-            this.caption(this.player, 'JUMP AND FIRE', '#8ef8ff');
-          this.sounds.push('bossHit');
-        }
+        if (!this.flameBossTick && this.hitBoss(b, s, 1, 55)) this.flameBossTick = 110;
         this.burst(s, '#ff9138', 3);
         return false;
       }
@@ -1206,12 +1222,7 @@ export class Run {
     }
 
     if (b && b.hp > 0 && near(b, s, b.rx + 6, b.ry + 3)) {
-      b.flash = 45;
-      b.hp--;
-      if (b.type === 'overlord' && b.hp === BOSS_HP.overlord / 2)
-        this.caption(this.player, 'JUMP AND FIRE', '#8ef8ff');
-      this.burst(s, '#ff8251', 4);
-      this.sounds.push('bossHit');
+      if (this.hitBoss(b, s, 1, 45)) this.burst(s, '#ff8251', 4);
       return false;
     }
     const enemy = this.enemies.find((e) => e.hp > 0 && touches(e, s, 5, 2));
@@ -1280,13 +1291,18 @@ export class Run {
         this.sounds.push('bossSlam');
         this.shake = 170;
         if (b.type === 'titan') {
-          for (const side of [-1, 1]) {
-            this.burst({ x: b.x + side * fissure.fistOffset, y: FLOOR - 4 }, '#65ffef', 14);
+          for (const hand of titanFists(b)) {
+            if (b.strike.type === 'fissure' || hand.phase === 'smash')
+              this.burst({ x: hand.x, y: FLOOR - 4 }, hand.phase === 'smash' ? '#ff703e' : '#65ffef', 14);
           }
         } else this.burst(b, b.type === 'maw' ? '#84ff6a' : '#ffab53', 14);
       },
     );
     if (fired) this.sounds.push('bossShoot');
+    if (
+      b.strike.type === 'swing' &&
+      titanFists(b).some((hand) => hand.phase === 'smash' && near(p, hand, 28 + 8, 28 + halfHeight))
+    ) this.damage('hit');
     if (b.strike.type === 'blast' && Math.abs(p.x - b.strike.x) < 46) this.damage('hit');
     if (
       b.strike.type === 'fissure' &&
@@ -1295,11 +1311,8 @@ export class Run {
     ) this.damage('hit');
     if (near(b, p, b.rx + 7, b.ry + 12)) {
       if (p.dash && !this.dashHit) {
-        b.hp = Math.max(0, b.hp - 3);
-        b.flash = 115;
+        if (this.hitBoss(b, p, 3, 115)) this.burst(p, '#6affdf');
         this.dashHit = true;
-        this.burst(p, '#6affdf');
-        this.sounds.push('bossHit');
       } else this.damage('hit');
     }
   }

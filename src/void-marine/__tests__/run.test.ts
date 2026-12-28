@@ -434,13 +434,98 @@ describe('boss encounters', () => {
   it('clears the active crystal with a single jump and lands safely on its trail', () => {
     const run = waitForSlam(110);
     run.progress.doubleJump = false;
-    advance(run, 58);
+    advance(run, 38);
     advance(run, 1, { jump: true, held: true });
     advance(run, 52, { held: true });
     expect(run.player.grounded).toBe(true);
     expect(run.player.hp).toBe(MAX_HP);
-    advance(run, 155);
+    advance(run, 55);
     expect(run.player.hp).toBe(MAX_HP - 1);
+  });
+
+  function waitForSwing(x: number) {
+    const run = waitForSlam(x);
+    const b = run.boss!;
+    const distance = Math.abs(b.x - run.player.x);
+    for (let i = 0; i < 100 && b.strike.type !== 'swing'; i++) advance(run, 1);
+    expect(b.strike).toMatchObject({ type: 'swing', dir: x < 540 ? -1 : 1 });
+    expect(Math.abs(b.x - run.player.x)).toBeLessThan(distance);
+    return run;
+  }
+
+  it.each([110, 740])('winds up, then smashes toward the marine at x=%i', (x) => {
+    const run = waitForSwing(x);
+    const hp = run.player.hp;
+    advance(run, 25);
+    expect(run.player.hp).toBe(hp);
+    advance(run, 30);
+    expect(run.player.hp).toBe(hp - 1);
+  });
+
+  it('allows a single jump over the swinging fist', () => {
+    const run = waitForSwing(110);
+    const hp = run.player.hp;
+    advance(run, 12);
+    advance(run, 1, { jump: true, held: true });
+    advance(run, 52, { held: true });
+    expect(run.player.grounded).toBe(true);
+    expect(run.player.hp).toBe(hp);
+  });
+
+  it('commits the swing to the warned side even if the marine crosses over', () => {
+    const run = waitForSwing(110);
+    const hp = run.player.hp;
+    run.player.x = run.boss!.x + 150;
+    advance(run, 50);
+    expect(run.player.hp).toBe(hp);
+  });
+
+  it('keeps the armor up through both attacks against stationary fire', () => {
+    const run = fresh(4);
+    const b = run.practiceBoss();
+    advance(run, 240, { shootHeld: true });
+    expect(run.player.hp).toBeLessThan(MAX_HP);
+    expect(b.hp).toBe(BOSS_HP.titan);
+  });
+
+  it.each(['rifle', 'spread', 'missile', 'flamethrower', 'pistol'] as const)(
+    'blocks %s fire from below but takes damage during a jump',
+    (weapon) => {
+      const run = fresh(4);
+      const b = run.practiceBoss();
+      if (weapon === 'flamethrower') run.player.x = b.x - 130;
+      const equip = () => {
+        if (weapon === 'pistol') run.lamp = true;
+        else if (weapon !== 'rifle') run.equip(weapon);
+      };
+      equip();
+      advance(run, 60, { shootHeld: true });
+      expect(b.hp).toBe(BOSS_HP.titan);
+      expect(b.flash).toBe(0);
+      expect(run.captions.filter((c) => c.text.includes('CROWN'))).toHaveLength(1);
+
+      advance(run, 1, { jump: true, held: true });
+      advance(run, 20, { held: true });
+      equip();
+      advance(run, 1, { held: true, shoot: true });
+      advance(run, 48, { held: true });
+      expect(b.hp).toBeLessThan(BOSS_HP.titan);
+    },
+  );
+
+  it('protects the lower plates from a dash but leaves the crown exposed', () => {
+    for (const high of [false, true]) {
+      const run = fresh(4);
+      const b = run.practiceBoss();
+      run.player.x = b.x - 120;
+      if (high) {
+        advance(run, 1, { jump: true, held: true });
+        advance(run, 20, { held: true });
+      }
+      advance(run, 1, { dash: true });
+      advance(run, 6);
+      expect(b.hp).toBe(BOSS_HP.titan - (high ? 3 : 0));
+    }
   });
 });
 

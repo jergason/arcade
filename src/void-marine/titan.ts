@@ -1,40 +1,105 @@
-import { clamp, fissure, type Boss } from './boss';
+import { clamp, fissure, swing, type Boss } from './boss';
 import { FLOOR, GAME_W, TILE } from './constants';
 import { polygon, rect, type Paint } from './pixels';
 
-export function fistY(b: Boss) {
-  const idle = b.y + 4 + Math.sin(b.age * 0.004) * 4;
+const ground = FLOOR - 32;
+const idleY = (b: Boss) => b.y + 4 + Math.sin(b.age * 0.004) * 4;
+
+function fistY(b: Boss) {
+  const idle = idleY(b);
+  if (b.strike.type === 'fissure') {
+    const distance = Math.abs(b.strike.x - b.strike.origin);
+    return ground + (idle - ground) * clamp((distance - 42) / (fissure.recoverDistance - 42), 0, 1);
+  }
   const raised = b.y - 100;
-  const ground = FLOOR - 32;
   if (b.next < 160) return raised + (ground - raised) * (1 - b.next / 160) ** 2;
   if (b.next < fissure.windup) {
-    const lift = clamp((fissure.windup - b.next) / 540, 0, 1);
+    const lift = clamp((fissure.windup - b.next) / 420, 0, 1);
     return idle + (raised - idle) * lift * (2 - lift);
   }
-  if (b.strike.type !== 'fissure') return idle;
-  const distance = Math.abs(b.strike.x - b.x) - fissure.fistOffset;
-  return ground + (idle - ground) * clamp((distance - 52) / 82, 0, 1);
+  return idle;
 }
 
-export function drawFists(c: Paint, b: Boss, fist: HTMLCanvasElement) {
-  const y = Math.round(fistY(b));
+// The same arc drives the sprite, its light and the damaging part of the blow.
+export function titanFists(b: Boss) {
+  const strike = b.strike;
+  return [-1, 1].map((side) => {
+    const x = b.x + side * fissure.fistOffset;
+    if (strike.type !== 'swing' || strike.dir !== side || strike.elapsed >= swing.windup + swing.recovery)
+      return { side, x, y: fistY(b), phase: 'idle' as const };
+
+    const t = strike.elapsed - swing.windup;
+    const end = clamp(b.x + side * swing.reach, b.arena + 32, b.arena + GAME_W - TILE - 32);
+    const raised = b.y - 76;
+    if (t < -swing.sweep) {
+      const lift = clamp(strike.elapsed / 340, 0, 1);
+      return { side, x, y: idleY(b) + (raised - idleY(b)) * lift, phase: 'windup' as const, end };
+    }
+    if (t < swing.impact) {
+      const arc = Math.min(1, 1 + t / swing.sweep);
+      return {
+        side,
+        x: x + (end - x) * arc ** 2,
+        y: ground - (ground - raised) * (1 - arc) ** 3,
+        phase: 'smash' as const,
+      };
+    }
+    const back = (t - swing.impact) / (swing.recovery - swing.impact);
+    return { side, x: end + (x - end) * back, y: ground + (idleY(b) - ground) * back, phase: 'idle' as const };
+  });
+}
+
+export function drawTitan(
+  c: Paint,
+  b: Boss,
+  body: HTMLCanvasElement,
+  fist: HTMLCanvasElement,
+  smash: HTMLCanvasElement,
+) {
+  // Lift alternating boots as the Titan advances. Keep the planted foot on the floor.
+  const step = Math.sin(b.moveTime * Math.PI / 240);
+  c.save();
+  c.translate(Math.round(b.x), b.y);
+  c.scale(4, 4);
   for (const side of [-1, 1]) {
+    const leg = side < 0 ? 0 : 18;
+    const lift = Math.round(Math.max(0, side * step) * 3);
+    c.drawImage(body, leg, 30, 18, 12, leg - 18 + side * lift, 9 - lift, 18, 12);
+  }
+  const bob = Math.round(Math.abs(step));
+  c.drawImage(body, 0, 0, 36, 30 + bob, -18, -21 - bob, 36, 30 + bob);
+  c.restore();
+
+  for (const hand of titanFists(b)) {
+    const { side, x, y, phase } = hand;
     c.save();
-    c.translate(b.x, b.y);
+    c.translate(Math.round(b.x), Math.round(b.y));
     c.scale(side * 4, 4);
     const wrist = Math.round((y - b.y) / 4);
-    const end = fissure.fistOffset / 4;
-    for (let i = 1; i <= 3; i++) {
+    const end = Math.round(Math.abs(x - b.x) / 4);
+    const links = Math.max(3, Math.ceil((end - 15) / 8));
+    for (let i = 1; i <= links; i++) {
       c.save();
-      c.translate(15 + 2 * i, Math.round(-5 + (wrist + 5) * i / 4));
+      const t = i / (links + 1);
+      c.translate(Math.round(15 + (end - 15) * t), Math.round(-5 + (wrist + 5) * t));
       polygon(c, '#09091f', -6, -2, -3, -6, 3, -6, 6, -2, 5, 4, 0, 6, -5, 4);
       polygon(c, '#40467c', -5, -2, -3, -5, 3, -5, 5, -2, 4, 3, 0, 5, -4, 3);
       polygon(c, '#757aba', -5, -2, -3, -5, 3, -5, 0, -2, -4, 1);
       polygon(c, '#242049', 4, -3, 4, 3, 0, 5, -4, 3, 1, 1);
-      rect(c, '#23dcca', -1, -2, 3, 1);
+      rect(c, phase === 'idle' ? '#23dcca' : '#ff7339', -1, -2, 3, 1);
       c.restore();
     }
-    c.drawImage(fist, end - 8, wrist - 8);
+    if (phase === 'windup') {
+      const reach = Math.round(Math.abs(hand.end - b.x) / 4);
+      for (let i = end; i <= reach + 5; i += 6) {
+        rect(c, '#ff703e', i, 15, 2);
+        rect(c, '#ffcc65', i + 1, 16, 2);
+        rect(c, '#fff0a3', i + 2, 17, 2);
+        rect(c, '#ffcc65', i + 1, 18, 2);
+        rect(c, '#ff703e', i, 19, 2);
+      }
+    }
+    c.drawImage(phase === 'idle' ? fist : smash, end - 8, wrist - 8);
     c.restore();
   }
 }
@@ -42,7 +107,7 @@ export function drawFists(c: Paint, b: Boss, fist: HTMLCanvasElement) {
 export function drawFissure(c: Paint, b: Boss) {
   const front = b.strike;
   if (front.type !== 'fissure') return;
-  const distance = Math.abs(front.x - b.x) - fissure.fistOffset;
+  const distance = Math.abs(front.x - front.origin);
   c.save();
   c.beginPath();
   c.rect(b.arena, 0, GAME_W - TILE, FLOOR + 12);

@@ -1,14 +1,16 @@
-import { FLOOR, GAME_W, STEP } from './constants';
+import { FLOOR, GAME_W, STEP, TILE } from './constants';
 import { BOSS_HP, type BossType } from './levels';
 import type { Point } from './levelgen';
 
 export type HostileShot = 'plasma' | 'fire' | 'ice' | 'spore';
 export type Blast = (source: Point, angle: number, speed: number, kind: HostileShot) => void;
-export const fissure = { fistOffset: 84, speed: 250, halfWidth: 22, height: 64, windup: 900 };
+export const fissure = { fistOffset: 84, speed: 320, halfWidth: 22, height: 64, windup: 720, recoverDistance: 120 };
+export const swing = { reach: 196, windup: 680, sweep: 210, impact: 100, recovery: 380 };
 type Strike =
   | { type: 'ready'; remaining: number }
   | { type: 'target' | 'blast'; x: number; remaining: number }
-  | { type: 'fissure'; x: number; dir: -1 | 1 };
+  | { type: 'fissure'; x: number; origin: number; dir: -1 | 1 }
+  | { type: 'swing'; elapsed: number; dir: -1 | 1 };
 export interface IceWall {
   x: number;
   hp: number;
@@ -37,7 +39,7 @@ export function makeBoss(type: BossType, arena: number) {
     hp: BOSS_HP[type],
     age: 0,
     flash: 0,
-    next: 1350,
+    next: type === 'titan' ? 1050 : 1350,
     volleys: 0,
     moveTime: 0,
     direction: -1,
@@ -50,6 +52,43 @@ export type Boss = ReturnType<typeof makeBoss>;
 export const aim = (source: Point, target: Point) => Math.atan2(target.y - source.y, target.x - source.x);
 export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(x, hi));
 
+function updateTitan(b: Boss, target: Point, enraged: boolean, slam: () => void) {
+  const strike = b.strike;
+  const dx = target.x - b.x;
+  const dir = dx < 0 ? -1 : 1;
+  const wall = b.arena + GAME_W - TILE;
+  if (b.next <= 0) {
+    if (strike.type === 'fissure') {
+      // Commit to one side before the backswing. Crossing over beats the punch.
+      b.strike = { type: 'swing', elapsed: 0, dir };
+      b.next = swing.windup + (enraged ? 1550 : 1900);
+    } else {
+      const origin = b.x + dir * fissure.fistOffset;
+      b.strike = { type: 'fissure', x: origin, origin, dir };
+      // Finish the wave even if the marine has crossed to the far corner.
+      const distance = dir < 0 ? origin - b.arena : wall - origin;
+      b.next = Math.max(enraged ? 1250 : 1500, (distance + fissure.halfWidth) * 1000 / fissure.speed);
+      slam();
+    }
+    return;
+  }
+
+  if (strike.type === 'swing') {
+    strike.elapsed += STEP;
+    if (strike.elapsed >= swing.windup && strike.elapsed - STEP < swing.windup) slam();
+    if (strike.elapsed < swing.windup + swing.recovery || b.next < fissure.windup) return;
+  } else if (strike.type === 'fissure') {
+    strike.x += strike.dir * fissure.speed * STEP / 1000;
+    if (Math.abs(strike.x - strike.origin) < fissure.recoverDistance) return;
+  } else return;
+
+  // Close to punching distance between attacks, leaving room to escape either corner.
+  const gap = 156;
+  const stride = (enraged ? 240 : 195) * STEP / 1000;
+  const travel = clamp(Math.abs(dx) - gap, 0, stride);
+  b.x = clamp(b.x + dir * travel, b.arena + gap, wall - gap);
+}
+
 export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => void) {
   b.age += STEP;
   b.next -= STEP;
@@ -59,9 +98,7 @@ export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => voi
   const enraged = b.hp <= BOSS_HP[b.type] / 2;
 
   // Lock onto a position, not the player. After the tell they can run or dash clear.
-  if (b.strike.type === 'fissure') {
-    b.strike.x += b.strike.dir * fissure.speed * STEP / 1000;
-  } else if (b.type === 'overlord' || b.type === 'wyrm' || b.type === 'maw') {
+  if ((b.type === 'overlord' || b.type === 'wyrm' || b.type === 'maw') && 'remaining' in b.strike) {
     const strike = b.strike;
     strike.remaining -= STEP;
     if (strike.remaining <= 0) {
@@ -93,14 +130,12 @@ export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => voi
   };
 
   switch (b.type) {
-    case 'titan':
-      if (attacking) {
-        const dir = target.x < b.x ? -1 : 1;
-        b.strike = { type: 'fissure', x: b.x + dir * fissure.fistOffset, dir };
-        b.next = enraged ? 2300 : 2850;
-        slam();
-      }
+    case 'titan': {
+      const x = b.x;
+      updateTitan(b, target, enraged, slam);
+      b.moveTime = b.x === x ? 0 : b.moveTime + STEP;
       break;
+    }
     case 'mech':
       if (attacking) {
         fire(b.volleys % 3 === 0 ? 5 : enraged ? 3 : 1, 235);

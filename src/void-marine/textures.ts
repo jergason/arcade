@@ -28,12 +28,12 @@ const palette: Record<string, string> = {
   l: '#b7ff66',
 };
 
-function sprite(rows: string[], flash = false) {
+function sprite(rows: string[], flash = false, colors = palette) {
   return layer(Math.max(...rows.map((s) => s.length)), rows.length, (c) => {
     rows.forEach((row, y) =>
       [...row].forEach((ch, x) => {
-        if (palette[ch]) {
-          rect(c, palette[ch], x, y);
+        if (colors[ch]) {
+          rect(c, colors[ch], x, y);
           if (flash && ch !== '#') rect(c, '#fffad88c', x, y);
         }
       }),
@@ -214,18 +214,18 @@ const bosses: Record<BossType, string[]> = {
     '#cbbbaba#ba#rooy#bb#yoor#abd#ddabbb#',
     '#bbbaadd#aab####bcab####aad#aaaabda#',
     '#baadd#bd#cbbab######aabbd#dbbadda# ',
-    '#ad##bcbbd#bd#b#c#b#db#db#daaaa###d#',
-    ' ##a#cbbbaa#a##da##da##a#aaabbba#ad#',
-    '  ##cbbbbccb##daabbba###baacbbbba## ',
-    '   #baabbbaTdd###tt###bd#tcbbabb##  ',
-    '   #baaadd#Ti##tTwtI#d#iT#ddaaa#    ',
-    '    #dddbaT#i#tTwwTtI##i#ttaabd#    ',
-    '     #bbad##i#TwwTttI##i##daaa#     ',
-    '      #aabbTi#tTTTtii##itbbda#      ',
-    '      #ddbaad##tTTIi##daaaadd#      ',
-    '       #bcbad##tIi#dddaaaabb#       ',
-    '       #baaad#dd#i#dd##ddaaa#       ',
-    '       ##dd#bcbda#ddbaab#ddb##      ',
+    '#ad########bd#b#c#b#db#db#########d#',
+    ' ##wcbbbbbc###########ccccbbbbba### ',
+    '  #cbbyyabbccccccccccccccbaayybba#  ',
+    '  #bbaooaaaabbbbbbbbbbbbaaaaooaad#  ',
+    '   #baaaaadddbaaaaaaaabdddaaaaad#   ',
+    '   #d#####aaaddbaaaabddaaa#####d#   ',
+    '    #cbbbb####addbbdda####cbbba#    ',
+    '     #baabbbbb###dd###bbbbbaad#     ',
+    '     #daaaadddbbb##bbbdddaaaad#     ',
+    '      ####baaadddbbdddaaab####      ',
+    '       #cb###baaddddaab###bad#      ',
+    '       ##dd#b####dd####b#ddb##      ',
     '      #cbba#baaad##daba#cbbaaa#     ',
     '     #cbbbba#ad##dd##da#bbbabaa#    ',
     '    #cbaabbdd##bddddb##adbaaaad#    ',
@@ -543,6 +543,7 @@ export function createTextures() {
     enemies: frames(enemies),
     bosses: frames(bosses),
     titanFist: [sprite(titanFist), sprite(titanFist, true)],
+    titanSmash: sprite(titanFist, false, { ...palette, T: palette.y, t: palette.o, I: palette.R, i: palette.r }),
     loot: frames(loot),
     plants: frames(plants),
   };

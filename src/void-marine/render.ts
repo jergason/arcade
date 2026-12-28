@@ -16,7 +16,7 @@ import {
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
 import { ENEMY_STATS, isMiniBoss } from './levelgen';
 import { mineLighting, mineScenery } from './mine';
-import { drawFissure, drawFists } from './titan';
+import { drawFissure, drawTitan } from './titan';
 import { clamp } from './boss';
 import { layer, polygon, print, rect, type Paint } from './pixels';
 import { scenery } from './scenery';
@@ -480,7 +480,7 @@ export function renderer(run: Run, { menus = true } = {}) {
     if (b && b.hp) {
       const strike = b.strike;
       if (strike.type === 'fissure') drawFissure(c, b);
-      else if (strike.type !== 'ready') {
+      else if (strike.type === 'target' || strike.type === 'blast') {
         const cold = b.type === 'overlord';
         const vine = b.type === 'maw';
         const warningColor = cold ? '#74cef9' : vine ? '#6eff63' : '#ff8364';
@@ -505,16 +505,10 @@ export function renderer(run: Run, { menus = true } = {}) {
         }
       }
       const hit = effectsEnabled && b.flash ? 1 : 0;
-      drawSprite(
-        c,
-        sprites.bosses[b.type][hit],
-        b.x,
-        b.y,
-        b.type === 'wyrm' && p.x > b.x ? -1 : 1,
-        4,
-      );
-      if (b.type === 'titan') drawFists(c, b, sprites.titanFist[hit]);
-      if (b.next < 395) warning(c, b.x, b.y - b.ry - 24, warningTime);
+      const body = sprites.bosses[b.type][hit];
+      if (b.type === 'titan') drawTitan(c, b, body, sprites.titanFist[hit], sprites.titanSmash);
+      else drawSprite(c, body, b.x, b.y, b.type === 'wyrm' && p.x > b.x ? -1 : 1, 4);
+      if (b.next < 395 && strike.type !== 'fissure') warning(c, b.x, b.y - b.ry - 24, warningTime);
       for (const wall of b.walls) {
         for (let j = 0; j < 3; j++) {
           const y = FLOOR - TILE * (j + 1);

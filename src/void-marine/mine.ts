@@ -1,6 +1,5 @@
 import { FLOOR, GAME_H, GAME_W } from './constants';
-import { fissure } from './boss';
-import { fistY } from './titan';
+import { titanFists } from './titan';
 import { isMiniBoss, mineDarkness } from './levelgen';
 import { layer, polygon, print, randomSequence, rect, type Paint } from './pixels';
 import type { Run } from './run';
@@ -148,7 +147,7 @@ export function mineLighting(run: Run) {
     mask.save();
     mask.translate(-left, 4);
     mask.clearRect(left, -4, GAME_W + 8, GAME_H + 8);
-    rect(mask, '#030418ed', left, -4, GAME_W + 8, GAME_H + 8);
+    rect(mask, lamp ? '#030418ed' : '#01020afa', left, -4, GAME_W + 8, GAME_H + 8);
     mask.globalCompositeOperation = 'destination-out';
     const light = (x: number, y: number, radius: number, strength = 1) => {
       if (x + radius < left || x - radius > camera + GAME_W) return;
@@ -157,21 +156,21 @@ export function mineLighting(run: Run) {
     };
     const alive = run.phase.type !== 'respawning' && run.phase.type !== 'lost';
     const lampX = p.x - p.facing * 17;
-    if (alive) light(p.x, p.y, 68, 0.92);
+    if (alive) light(p.x, p.y, lamp ? 68 : 46, 0.92);
     if (alive && lamp) {
       light(lampX, p.y - 20, 184);
       light(p.x + p.facing * 117, p.y - 38 + (FLOOR - p.y) * 0.45, 202, 0.92);
     }
     for (const x of posts) {
       const bulbX = camera + 2 * ((x + 86 - beamOffset(camera) + 400) % 400);
-      if (bulbX > 380) light(bulbX, 248, 64, 0.43);
+      if (bulbX > 380) light(bulbX, 248, lamp ? 64 : 36, lamp ? 0.43 : 0.26);
     }
     for (const s of run.shots) {
-      const radius = s.kind === 'missile' ? 84 : s.kind === 'pistol' ? 28 : s.kind === 'bolt' ? 34 : 46;
+      const radius = s.kind === 'missile' ? 84 : s.kind === 'pistol' ? 28 : s.kind === 'bolt' ? 20 : 46;
       light(s.x, s.y, radius);
     }
     for (const ex of run.explosions) light(ex.x, ex.y, ex.radius, ex.time / ex.maxTime);
-    for (const i of run.items) light(i.x, i.y, i.type === 'crystal' ? 29 : 44, 0.48);
+    for (const i of run.items) light(i.x, i.y, i.type === 'crystal' ? 29 : 44, lamp ? 0.48 : 0.30);
     for (const x of run.layout.checkpoints) light(x, FLOOR - 58, 74, 0.73);
     for (const e of run.enemies) {
       const mini = isMiniBoss(e.type);
@@ -179,9 +178,13 @@ export function mineLighting(run: Run) {
       if (e.next < 390) light(e.x, e.y - 32, 47, 0.88);
     }
     if (boss && boss.hp) {
-      light(boss.x, boss.y - 16, 170, 0.94);
-      const y = fistY(boss);
-      for (const side of [-1, 1]) light(boss.x + side * fissure.fistOffset, y, 88, 0.84);
+      light(boss.x, boss.y - 36, lamp ? 170 : 114, 0.94);
+      if (boss.next < 395 && boss.strike.type !== 'fissure') light(boss.x, boss.y - boss.ry - 16, 28);
+      for (const hand of titanFists(boss)) {
+        light(hand.x, hand.y, lamp ? 88 : 68, hand.phase === 'idle' ? 0.84 : 1);
+        if (Math.abs(hand.x - boss.x) > 100) light((boss.x + hand.x) / 2, (boss.y + hand.y) / 2, 70, 0.72);
+        if (hand.phase === 'windup') light((hand.end + hand.x) / 2, FLOOR, 114);
+      }
       if (boss.strike.type === 'fissure') light(boss.strike.x, FLOOR - 32, 114);
     }
     mask.restore();
@@ -195,7 +198,7 @@ export function mineLighting(run: Run) {
     }
     if (alive && lamp) halo(c, lampX, p.y - 20, 114, '#ffb63b');
     if (boss && boss.hp) {
-      halo(c, boss.x, boss.y + 12, 54, '#1cfff0');
+      halo(c, boss.x, boss.y - 56, 65, '#1cfff0');
       if (boss.strike.type === 'fissure') halo(c, boss.strike.x, FLOOR - 32, 82, '#ff5249');
     }
     c.globalAlpha = 1;
