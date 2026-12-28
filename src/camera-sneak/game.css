@@ -157,6 +157,9 @@ kbd, #gauges {
 [role=meter] i { display: block; height: 100%; transform-origin: left; background: currentColor }
 #best, #tip { margin-left: auto; white-space: nowrap }
 #tip { color: #9ad9ff }
+#tip.laser-live { color: #ff89ae }
+#tip.laser-off { color: #87ebc5 }
+#tip.laser-warning { color: var(--gold) }
 #best.racing, #tip.duct { color: #dcb4ff }
 
 #overlay:not([hidden]) {

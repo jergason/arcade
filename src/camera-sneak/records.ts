@@ -1,5 +1,6 @@
 import type { Run } from './run';
 import { rooms, type Route } from './procgen';
+import { scenarioFor } from './remix';
 import { GEMS, TILE } from './constants';
 
 export const SAMPLE_RATE = 10;
@@ -15,19 +16,29 @@ export interface Best {
   trace: Trace;
 }
 
-const key = (level: number) => 'camera-sneak-v2-' + level;
-const records = new Map<number, Best>();
-// Bump this key if generation changes the layout or timing of existing seeds.
+// Old clears still unlock the next room. Only race ghosts recorded under
+// the same rules, keeping times for every room without a grid.
+const oldKey = (level: number) => 'camera-sneak-v2-' + level;
+const key = (level: number) => rooms[level - 1].lasers ? 'camera-sneak-v3-' + level : oldKey(level);
+const records = new Map<number, Best | 'legacy'>();
+export const unlocked = (level: number) => level === 1 || records.has(level - 1);
+
+// Version just the affected Remix IDs when only one scenario changes.
 const remixKey = 'camera-sneak-remix-v1';
 const historySize = 12;
 const mixes = new Map<string, Best>();
-const id = (route: Extract<Route, { mode: 'remix' }>) => route.seed + '/' + route.level;
+const id = ({ seed, level }: Extract<Route, { mode: 'remix' }>) =>
+  seed + '/' + level + (scenarioFor(seed, level) === 'patrol' ? '/lasers' : '');
 
 export const loadRecords = () => {
   for (let level = 1; level <= rooms.length; level++) {
     try {
-      const record = JSON.parse(window.localStorage.getItem(key(level)) ?? 'null');
-      if (record && Number.isFinite(record.time) && Array.isArray(record.trace)) records.set(level, record);
+      const current = window.localStorage.getItem(key(level));
+      const legacy = current === null && rooms[level - 1].lasers !== undefined;
+      const record = JSON.parse((legacy ? window.localStorage.getItem(oldKey(level)) : current) ?? 'null');
+      if (record && Number.isFinite(record.time) && Array.isArray(record.trace)) {
+        records.set(level, legacy ? 'legacy' : record);
+      }
     } catch { /* Keep session records if storage is unavailable. */ }
   }
   try {
@@ -38,7 +49,10 @@ export const loadRecords = () => {
   } catch { /* Keep session records if storage is unavailable. */ }
 };
 
-export const bestFor = (route: Route) => route.mode === 'campaign' ? records.get(route.level) : mixes.get(id(route));
+export const bestFor = (route: Route) => {
+  const best = route.mode === 'campaign' ? records.get(route.level) : mixes.get(id(route));
+  return best === 'legacy' ? undefined : best;
+};
 
 export const sample = (trace: Trace, run: Run) => {
   if (trace.length > MAX_SAMPLES || run.elapsed * SAMPLE_RATE + 1e-7 < trace.length) return;

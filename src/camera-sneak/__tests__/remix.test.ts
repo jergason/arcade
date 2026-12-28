@@ -81,6 +81,7 @@ describe('Remix', () => {
       for (const level of [1, 2, 3, 4]) {
         const { room } = start(level, seed);
         names.add(room.name);
+        expect(room.feature.kind === 'lasers').toBe(room.name === 'Watchtower');
         layouts.add(room.grid.flat().map(t => Number(t === 1)).join(''));
         const facts = assess(room);
         expect(facts.bypass).toBe(false);

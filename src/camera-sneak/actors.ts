@@ -1,6 +1,6 @@
 import { at, caption, catHead, circle, gold, ink, jewel, paper, rect, red, shape, type Pen } from './art';
 import { SNEAK_SECONDS, WIDTH } from './constants';
-import type { Run } from './run';
+import { busted, type Run } from './run';
 import type { CameraState, GuardState, Point } from './types';
 import { radians } from './vision';
 
@@ -154,6 +154,13 @@ export const burglar = (ctx: Pen, { x, y }: Point, angle: number, pose: Pose) =>
 
 export const marker = (ctx: Pen, run: Run, t: number) => {
   const { x, y } = run.player;
+  if (busted(run)) {
+    at(ctx, x, y - 47, -0.09, () => {
+      shape(ctx, ink, 'M-54 -15L54 -17L50 13L6 13L0 22L-6 13L-50 15Z', paper, 3);
+      caption(ctx, 'BUSTED!', gold, 20);
+    });
+    return;
+  }
   if (run.sneak.mode === 'active') {
     const { seconds } = run.sneak;
     rect(ctx, ink, x - 16, y + 28, 32, 5);

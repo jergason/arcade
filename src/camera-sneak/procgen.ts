@@ -1,5 +1,6 @@
-import type { CameraDef, GeneratedLevel, GuardDef, Point, TileType } from './types';
+import type { CameraDef, GeneratedLevel, GuardDef, LaserGrid, Point, TileType } from './types';
 import { center, COLS, TILE } from './constants';
+import { horizontal, vertical } from './lasers';
 import { generateRemix } from './remix';
 
 export { center } from './constants';
@@ -14,6 +15,7 @@ interface Room {
   phases: number[];
   period: number;
   patrols: Patrol[];
+  lasers?: LaserGrid;
 }
 
 export const rooms: Room[] = [
@@ -40,6 +42,10 @@ export const rooms: Room[] = [
   },
   {
     name: 'Split Signal', period: 6.8, phases: [1.5, 5.7, 0.35, 2.8, 2.8, 4],
+    lasers: {
+      kind: 'lasers', period: 3.8, opensAt: 1.95, openSeconds: 1.8,
+      lines: [vertical(11, 6, 10), vertical(12, 6, 10)],
+    },
     patrols: [],
     map: `
 ################################
@@ -82,6 +88,10 @@ export const rooms: Room[] = [
   },
   {
     name: 'Switchyard', period: 6.0, phases: [4.2, 0.35, 0, 2.6, 3.4, 5.6, 1.3],
+    lasers: {
+      kind: 'lasers', period: 5, opensAt: 2.7, openSeconds: 2.1,
+      lines: [vertical(7, 4, 10), horizontal(7, 6, 12)],
+    },
     patrols: [[16, 3, 16, 11]],
     map: `
 ################################
@@ -124,6 +134,10 @@ export const rooms: Room[] = [
   },
   {
     name: 'Lockdown', period: 5.4, phases: [6, 0.7, 2.4, 1.2, 3.7, 3.6, 5.9, 2.7],
+    lasers: {
+      kind: 'lasers', period: 6.3, opensAt: 1.7, openSeconds: 4,
+      lines: [vertical(14, 6, 10), vertical(18, 6, 10), horizontal(7, 12, 21), horizontal(8, 12, 21)],
+    },
     patrols: [[12, 3, 12, 11], [20, 11, 20, 3]],
     map: `
 ################################
@@ -187,7 +201,7 @@ export const generateLevel = (route: Route): GeneratedLevel => {
   const exitRow = tiles.findIndex(line => line.endsWith('E'));
   grid[exitRow][COLS - 2] = 3;
   return {
-    name: room.name, tiles, grid, cameras, guards, gems, feature: { kind: 'none' },
+    name: room.name, tiles, grid, cameras, guards, gems, feature: room.lasers ?? { kind: 'none' },
     start,
     exit: center(COLS - 2, exitRow),
   };

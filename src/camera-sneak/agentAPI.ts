@@ -1,7 +1,8 @@
 import { patrol, type Run } from './run';
+import { hitsLaser, laserCycle, laserDistance } from './lasers';
 import { isPointInCone, nearestConeDistance } from './vision';
-import { TILE, COLS, ROWS, STEP, SNEAK_RANGE } from './constants';
-import type { CameraState, GuardState, TileType } from './types';
+import { TILE, COLS, ROWS, STEP, SNEAK_RANGE, RADIUS } from './constants';
+import type { CameraState, GuardState, Laser, TileType } from './types';
 
 // --- agent input (GameScene reads these) ---
 
@@ -19,6 +20,13 @@ export const agentInput = {
 
 let visionSources: (CameraState | GuardState)[] = [];
 let currentGrid: TileType[][] = [];
+let liveLines: readonly Laser[] = [];
+
+const unsafe = (x: number, y: number) =>
+  laserDistance(liveLines, { x, y }) <= RADIUS || visionSources.some(s => isPointInCone(currentGrid, x, y, s));
+
+const dangerAt = (x: number, y: number) => visionSources.reduce(
+  (min, s) => Math.min(min, nearestConeDistance(currentGrid, x, y, s)), laserDistance(liveLines, { x, y }));
 
 // --- public API setup ---
 
@@ -61,10 +69,9 @@ export const initAgentMode = (scene: {
     isTileSafe: (col: number, row: number) => {
       const cx = col * TILE + TILE / 2;
       const cy = row * TILE + TILE / 2;
-      return (currentGrid[row]?.[col] ?? 1) !== 1 && !visionSources.some(s => isPointInCone(currentGrid, cx, cy, s));
+      return (currentGrid[row]?.[col] ?? 1) !== 1 && !unsafe(cx, cy);
     },
-    dangerAt: (x: number, y: number) =>
-      visionSources.reduce((min, s) => Math.min(min, nearestConeDistance(currentGrid, x, y, s)), Infinity),
+    dangerAt,
     safeTiles: () => {
       const tiles: { col: number; row: number }[] = [];
       for (let r = 0; r < ROWS; r++) {
@@ -72,8 +79,7 @@ export const initAgentMode = (scene: {
           if (currentGrid[r][c] === 1) continue;
           const cx = c * TILE + TILE / 2;
           const cy = r * TILE + TILE / 2;
-          if (!visionSources.some(s => isPointInCone(currentGrid, cx, cy, s)))
-            tiles.push({ col: c, row: r });
+          if (!unsafe(cx, cy)) tiles.push({ col: c, row: r });
         }
       }
       return tiles;
@@ -117,8 +123,7 @@ export const initAgentMode = (scene: {
 
           const cx = nc * TILE + TILE / 2;
           const cy = nr * TILE + TILE / 2;
-          const dangerous = visionSources.some(s => isPointInCone(currentGrid, cx, cy, s));
-          if (dangerous && nkey !== end) continue;
+          if (unsafe(cx, cy) && nkey !== end) continue;
 
           parent.set(nkey, key);
           queue.push(nkey);
@@ -134,6 +139,7 @@ export const initAgentMode = (scene: {
     const s = w.__gameState;
     if (!s) return false;
     const dt = agentInput.fixedDt / 1000;
+    if (s.device.kind === 'lasers' && hitsLaser(s.device, s.elapsed + dt * ticksAhead, { x: px, y: py })) return false;
 
     const sneaking = s.player.sneaking && s.player.sneakSeconds - dt * ticksAhead > 1e-9;
     for (const [i, cam] of s.cameras.entries()) {
@@ -172,11 +178,13 @@ export const updateAgentState = (state: {
   exitX: number; exitY: number;
   caught: boolean; won: boolean;
   elapsed: number; level: number;
-  grid: TileType[][]; proximity: number;
+  grid: TileType[][];
   exposure: number; seenBy: number; ghost: boolean; gems: {x: number; y: number}[];
 }) => {
   visionSources = [...state.cams, ...state.guards];
   currentGrid = state.grid;
+  const laser = state.device.kind === 'lasers' ? laserCycle(state.device, state.elapsed) : null;
+  liveLines = state.device.kind === 'lasers' && laser?.phase === 'live' ? state.device.lines : [];
 
   (window as any).__gameState = {
     player: {
@@ -189,6 +197,7 @@ export const updateAgentState = (state: {
     },
     route: state.route,
     device: state.device,
+    laser,
     roomName: state.room.name,
     cameras: state.cams.map((c, i) => ({
       fullRange: state.room.cameras[i].range,
@@ -216,7 +225,7 @@ export const updateAgentState = (state: {
     status: state.caught ? 'caught' : state.won ? 'won' : 'playing',
     elapsed: state.elapsed,
     level: state.level,
-    proximity: state.proximity,
+    proximity: dangerAt(state.playerX, state.playerY),
     exposure: state.exposure,
     seenBy: state.seenBy,
     ghost: state.ghost,
@@ -258,6 +267,7 @@ const renderAscii = (): string => {
 
       const cx = c * TILE + TILE / 2;
       const cy = r * TILE + TILE / 2;
+      if (laserDistance(liveLines, { x: cx, y: cy }) <= RADIUS) { line += 'X'; continue; }
       const { pad, landing, kind } = state.device;
       if (pad?.x === cx && pad.y === cy) { line += kind === 'duct' ? '>' : '+'; continue; }
       if (landing?.x === cx && landing.y === cy) { line += '='; continue; }

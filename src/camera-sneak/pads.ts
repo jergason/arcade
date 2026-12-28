@@ -1,6 +1,7 @@
-import { at, ink, paper, rect, shape, type Pen } from './art';
+import { at, circle, gold, ink, paper, rect, shape, type Pen } from './art';
+import { LASER_RADIUS, laserCycle } from './lasers';
 import { POWER_SECONDS, type Run } from './run';
-import type { Point } from './types';
+import type { LaserGrid, Point } from './types';
 import { radians } from './vision';
 
 const blue = '#1160bb';
@@ -21,9 +22,41 @@ const pad = (ctx: Pen, point: Point, icon: keyof typeof icons, t: number) => {
   });
 };
 
+const lasers = (ctx: Pen, grid: LaserGrid, elapsed: number) => {
+  const { phase } = laserCycle(grid, elapsed);
+  const live = phase === 'live';
+  const light = live ? '#ff1664' : phase === 'warning' ? gold : '#764055';
+  const emitter = () => {
+    shape(ctx, ink, 'M-8 -10H-2L5 -6V6L-2 10H-8Z', paper, 2);
+    rect(ctx, gold, -6, -7, 2, 14);
+    rect(ctx, light, -2, -5, 5, 10);
+    if (live) shape(ctx, '#fff', 'M0 0L5 -3L6 -10L8 -2L19 0L8 2L6 10L5 3Z');
+  };
+  for (const { x, y, vertical, length } of grid.lines) {
+    at(ctx, x, y, vertical ? Math.PI / 2 : 0, () => {
+      if (live) {
+        rect(ctx, '#ff166439', 0, -7, length, 14);
+        rect(ctx, '#8b093a', 0, -LASER_RADIUS, length, 2 * LASER_RADIUS);
+        rect(ctx, light, 0, -2.1, length, 4.2);
+        rect(ctx, '#fff9ed', 0, -0.9, length, 1.8);
+      } else if (phase === 'warning') {
+        for (let i = 8; i < length; i += 16) {
+          rect(ctx, ink, i - 5, -2.5, 10, 5);
+          rect(ctx, gold, i - 4, -1.5, 8, 3);
+        }
+      } else {
+        for (let i = 8; i < length; i += 16) circle(ctx, '#66263e88', i, 0, 1.5);
+      }
+      emitter();
+      at(ctx, length, 0, Math.PI, emitter);
+    });
+  }
+};
+
 export const drawDevice = (ctx: Pen, run: Run, t: number) => {
   const device = run.device;
   if (device.kind === 'none') return;
+  if (device.kind === 'lasers') return lasers(ctx, device, run.elapsed);
   if (device.kind === 'duct') {
     pad(ctx, device.pad, 'inlet', t);
     pad(ctx, device.landing, 'outlet', t);

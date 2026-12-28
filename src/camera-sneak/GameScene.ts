@@ -5,10 +5,9 @@ import { REFILL_SECONDS, SNEAK_SECONDS, STEP } from './constants';
 import { rooms, type Route } from './procgen';
 import { bestFor, loadRecords, sample, saveRecord, type Trace } from './records';
 import { CAPTURE_SECONDS, renderer } from './render';
-import { createRun, tick, type Input, type Run } from './run';
+import { busted, createRun, tick, type Input, type Run } from './run';
 import { Sound } from './sound';
 import { type Action, briefing, clock, dialog, drawHeader, element, finish, hud, initialRoute, linkRoom, remix, stages } from './ui';
-import { nearestConeDistance } from './vision';
 
 export class GameScene extends Phaser.Scene {
   private run!: Run;
@@ -113,10 +112,12 @@ export class GameScene extends Phaser.Scene {
       dialog(run, last ? 'All clear' : rank, (last ? rank + '  ·  ' : '') + result,
         [[last ? 'Remix' : 'Next room', () => this.next()], ['Retry', () => this.retry()], ['Rooms', showRooms], ...this.raceActions()]);
     } else {
-      const tip = run.seenBy > 1 ? 'Striped overlaps fill exposure 3× faster.'
+      const laser = busted(run);
+      const tip = laser ? 'Wait for the lasers to go dark. Even a sneaking cat trips a solid beam.'
+        : run.seenBy > 1 ? 'Striped overlaps fill exposure 3× faster.'
         : run.guards.some(g => g.detected) ? 'Sneak to keep patrols from hearing you.'
         : 'Slip behind cover to drain exposure.';
-      dialog(run, 'Caught', clock(run.elapsed) + '  ·  ' + run.loot + '/3 gems\n' + tip,
+      dialog(run, laser ? 'BUSTED!' : 'Caught', clock(run.elapsed) + '  ·  ' + run.loot + '/3 gems\n' + tip,
         [['Retry', () => this.retry()], ['Rooms', showRooms]]);
     }
   }
@@ -299,7 +300,6 @@ export class GameScene extends Phaser.Scene {
       cams: r.cameras, guards: r.guards, exitX: r.room.exit.x, exitY: r.room.exit.y,
       caught: r.phase === 'caught', won: r.phase === 'won', exposure: r.exposure, seenBy: r.seenBy,
       ghost: r.ghost, gems: r.gems, level: r.route.level, elapsed: r.elapsed, grid: r.room.grid,
-      proximity: Math.min(...[...r.cameras, ...r.guards].map(s => nearestConeDistance(r.room.grid, x, y, s))),
     });
   }
 }

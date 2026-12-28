@@ -1,6 +1,7 @@
 import { at, catHead, circle, gold, ink, jewel, red, shape } from './art';
-import { bestFor } from './records';
+import { bestFor, unlocked } from './records';
 import { GEMS, SNEAK_SECONDS } from './constants';
+import { laserCycle } from './lasers';
 import { rooms, type Route } from './procgen';
 import { POWER_SECONDS, type Run } from './run';
 
@@ -61,24 +62,29 @@ export const clock = (t: number) => {
   return pad(Math.floor(ticks / 600)) + ':' + pad(Math.floor(ticks / 10) % 60) + '.' + ticks % 10;
 };
 
-export const tip = (run: Run) => {
+const tip = (run: Run) => {
+  const style = run.device.kind;
   switch (run.device.kind) {
-    case 'relay': return '⚡ Cut power for ' + POWER_SECONDS + 's';
-    case 'blackout': return '⚡ Power off ' + (run.device.until - run.elapsed).toFixed(1) + 's';
-    case 'duct': return '» Sneak into vent';
-    case 'none': return '';
+    case 'lasers': {
+      const { phase, seconds } = laserCycle(run.device, run.elapsed);
+      const label = phase === 'live' ? 'Lasers on' : phase === 'warning' ? 'Lasers in' : 'Lasers off';
+      return { style: 'laser-' + phase, text: label + ' ' + (Math.ceil(seconds * 10) / 10).toFixed(1) + 's' };
+    }
+    case 'relay': return { style, text: '⚡ Cut power for ' + POWER_SECONDS + 's' };
+    case 'blackout': return { style, text: '⚡ Power off ' + (run.device.until - run.elapsed).toFixed(1) + 's' };
+    case 'duct': return { style, text: '» Sneak into vent' };
+    case 'none': return { style, text: '' };
   }
 };
 
 export const briefing = (run: Run) => {
   switch (run.room.feature.kind) {
+    case 'lasers': return 'Solid lasers catch you instantly. Cross when they go dark. Gold dashes mean they’re about to fire.'
+      + (run.route.mode === 'remix' ? ' The patrol guards a way around.' : '');
     case 'relay': return 'Step on the blue switch to disable the two blue-marked cameras for ' + POWER_SECONDS + ' seconds.';
     case 'duct': return 'Sneak onto the purple arrows to slip through the vent. The shortcut skips a gem.';
-    case 'none':
-      if (run.route.mode !== 'remix') return '';
-      return run.room.exit.x < run.room.start.x
-        ? 'Double back to the left exit. Cut through the patrol or go the long way for the far gem.'
-        : 'The patrol watches the long way around. Time the middle crossing for a faster escape.';
+    case 'none': return run.route.mode === 'remix'
+      ? 'Double back to the left exit. Cut through the patrol or go the long way for the far gem.' : '';
   }
 };
 
@@ -94,11 +100,11 @@ const gauge = (id: string, fraction: number) => {
 export const hud = (run: Run, racing: boolean) => {
   const { route, seenBy, exposure, sneak } = run;
   setText('level', (route.mode === 'remix' ? 'Mix ' : '') + pad(route.level));
-  const hint = tip(run);
+  const { text, style } = tip(run);
   const tipNode = element('tip');
-  if (tipNode.hidden !== !hint) tipNode.hidden = !hint;
-  if (tipNode.className !== run.device.kind) tipNode.className = run.device.kind;
-  setText('tip', hint);
+  if (tipNode.hidden !== !text) tipNode.hidden = !text;
+  if (tipNode.className !== style) tipNode.className = style;
+  setText('tip', text);
   const best = bestFor(route);
   element('best').hidden = !best;
   if (best) setText('best', (racing ? 'Race ' : 'Best ') + clock(best.time));
@@ -145,7 +151,7 @@ export const stages = (run: Run, launch: (route: Route) => void, back: () => voi
   const buttons = rooms.map(({ name }, i): Action => {
     const level = i + 1;
     const record = bestFor({ mode: 'campaign', level });
-    const locked = i > 0 && !bestFor({ mode: 'campaign', level: i });
+    const locked = !unlocked(level);
     const score = record ? '\n' + clock(record.time) + (record.perfect ? ' ★' : ' • ' + record.gems + '/3') : '';
     return [pad(level) + ' ' + (locked ? 'Locked' : name + score), () => launch({ mode: 'campaign', level }), locked];
   });

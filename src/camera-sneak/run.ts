@@ -1,5 +1,6 @@
 import { PLAYER_SPEED, RADIUS, REFILL_SECONDS, SNEAK_RANGE, SNEAK_SECONDS, SNEAK_SPEED, TILE } from './constants';
 import { center, generateLevel, type Route } from './procgen';
+import { hitsLaser } from './lasers';
 import { bearing, isPointInCone } from './vision';
 import type { CameraDef, CameraState, Feature, GeneratedLevel, GuardDef, GuardState, Point, TileType } from './types';
 
@@ -42,6 +43,9 @@ export interface Run {
   cameras: CameraState[];
   guards: GuardState[];
 }
+
+export const busted = (run: Run) =>
+  run.phase === 'caught' && run.device.kind === 'lasers' && hitsLaser(run.device, run.elapsed, run.player);
 
 const spawnCamera = (def: CameraDef): CameraState => ({
   ...def,
@@ -163,10 +167,11 @@ export const tick = (run: Run, input: Input, dt: number): Run => {
   const exposure = Math.min(1, Math.max(0, run.exposure + dt * exposureRate(seenBy, sneaking)));
   const gems = run.gems.filter(g => distance(player, g) > 22);
   const escaped = Math.abs(exit.y - player.y) <= TILE && Math.abs(exit.x - player.x) <= TILE / 2;
-  const phase = exposure >= 1 ? 'caught' : escaped ? 'won' : 'playing';
+  const tripped = device.kind === 'lasers' && hitsLaser(device, elapsed, player);
+  const phase = tripped || exposure >= 1 ? 'caught' : escaped ? 'won' : 'playing';
   return {
     ...run, player, device: nextDevice, cameras, guards, elapsed, phase, exposure, seenBy,
-    ghost: run.ghost && !seenBy, gems, loot: run.loot + run.gems.length - gems.length,
+    ghost: run.ghost && !seenBy && !tripped, gems, loot: run.loot + run.gems.length - gems.length,
     angle: moved ? Math.atan2(input.y, input.x) : run.angle,
     travel: run.travel + moved, moving: moved > 0, sneak,
   };

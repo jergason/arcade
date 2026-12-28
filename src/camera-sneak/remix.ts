@@ -1,4 +1,5 @@
 import { center, COLS, ROWS, SNEAK_RANGE, SNEAK_SPEED, TILE } from './constants';
+import { vertical } from './lasers';
 import { score, sealPockets } from './quality';
 import type { CameraDef, Feature, GeneratedLevel, GuardDef, Point, TileType } from './types';
 
@@ -53,14 +54,18 @@ export interface Leg {
   wait: number;
 }
 
-const layout = (seed: number, level: number, rng: () => number) => {
-  const pick = <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)];
-  const coin = () => rng() < 0.5;
-  // Rotate the main decision, so two successive rooms never share it.
+// Rotate the main decision, so two successive rooms never share it.
+export const scenarioFor = (seed: number, level: number) => {
   const scenarios = ['duct', 'patrol', 'switchback', 'relay'] as const;
   const stride = seed & 4 ? -1 : 1;
   const offset = ((seed >>> 0) + stride * (level - 1)) % scenarios.length;
-  const scenario = scenarios[(offset + scenarios.length) % scenarios.length];
+  return scenarios[(offset + scenarios.length) % scenarios.length];
+};
+
+const layout = (seed: number, level: number, rng: () => number) => {
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)];
+  const coin = () => rng() < 0.5;
+  const scenario = scenarioFor(seed, level);
   const flip = coin();
   const mirror = (r: number) => flip ? ROWS - 1 - r : r;
   const middle = mirror(scenario === 'patrol' ? pick([6, 7]) : pick([4, 5]));
@@ -256,10 +261,15 @@ const throughRoom = (spec: Layout, build: Builder): Feature => {
   const linked = [cameras.length, cameras.length + 1] as const;
   wing(crossing(25, finish, { x: 30, y: finish }));
 
+  // Leave the longer patrol route open. The grid drops around the
+  // scheduled gem crossing, with room for a slightly early or late cat.
+  if (scenario === 'patrol') return {
+    kind: 'lasers', period: 4, opensAt: hub.arrival - 1, openSeconds: 2,
+    lines: [vertical(15, middle - 1, middle + 2), vertical(17, middle - 1, middle + 2)],
+  };
   const pad = center(scenario === 'relay' ? 17 : 14, mirror(11));
   return scenario === 'relay' ? { kind: 'relay', pad, linked }
-    : scenario === 'duct' ? { kind: 'duct', pad, landing: center(29, finish) }
-    : { kind: 'none' };
+    : { kind: 'duct', pad, landing: center(29, finish) };
 };
 
 const candidate = (seed: number, level: number, rng: () => number) => {

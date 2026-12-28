@@ -51,8 +51,22 @@ export interface Point {
   y: number;
 }
 
+export interface Laser extends Point {
+  vertical: boolean;
+  length: number;
+}
+
+export interface LaserGrid {
+  kind: 'lasers';
+  lines: readonly [Laser, ...Laser[]];
+  period: number;
+  opensAt: number;
+  openSeconds: number;
+}
+
 export type Feature =
   | { kind: 'none' }
+  | LaserGrid
   | { kind: 'relay'; pad: Point; linked: readonly [number, number] }
   | { kind: 'duct'; pad: Point; landing: Point };
 
