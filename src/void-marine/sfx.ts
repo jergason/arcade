@@ -8,6 +8,7 @@ export class SFX {
       [0, -5, -2, -7],
       [0, 1, -5, -2],
       [0, 3, 7, 5],
+      [0, -2, 3, -4],
     ];
     const bar = Math.floor(step / 16) % 4;
     const root = 110 * 2 ** ((roots[level][bar] + (boss ? -2 : 0)) / 12);
@@ -42,6 +43,38 @@ export class SFX {
 
   shoot() {
     this._play(610, 0.09, 'triangle', 108, 0.14);
+  }
+  flame() {
+    this._play(190, 0.07, 'sawtooth', 95, 0.075);
+  }
+  missile() {
+    this._play(320, 0.22, 'sawtooth', 90, 0.16);
+    setTimeout(() => this._play(140, 0.18, 'triangle', 55, 0.12), 50);
+  }
+  explode() {
+    this._play(95, 0.38, 'sawtooth', 22, 0.26);
+    setTimeout(() => this._play(62, 0.32, 'square', 18, 0.2), 70);
+  }
+  chomp() {
+    this._play(240, 0.12, 'sawtooth', 58, 0.2);
+    setTimeout(() => this._play(110, 0.14, 'square', 38, 0.16), 55);
+  }
+  struggle() {
+    this._play(290, 0.08, 'square', 460, 0.11);
+  }
+  plantBreak() {
+    this._play(380, 0.12, 'square', 820, 0.14);
+    setTimeout(() => this._play(560, 0.16, 'triangle', 1240, 0.12), 70);
+  }
+  tileCrack() {
+    this._play(940, 0.045, 'triangle', 520, 0.085);
+  }
+  tileBreak() {
+    this._play(260, 0.13, 'sawtooth', 75, 0.14);
+    setTimeout(() => this._play(680, 0.06, 'square', 280, 0.07), 25);
+  }
+  tileReform() {
+    this._play(460, 0.09, 'sine', 920, 0.065);
   }
   hit() {
     this._play(200, 0.15, 'sawtooth', 80, 0.12);

@@ -7,37 +7,40 @@ describe('generateLevel', () => {
   let level0: LevelData;
   let level1: LevelData;
   let level2: LevelData;
+  let level3: LevelData;
 
   beforeEach(() => {
     level0 = generateLevel(0, false);
     level1 = generateLevel(1, true);
     level2 = generateLevel(2, true);
+    level3 = generateLevel(3, true);
   });
 
-  it('returns tiles, enemies, powerups, and bossArenaX', () => {
-    [level0, level1, level2].forEach((l) => {
+  it('returns tiles, enemies, plants, powerups, and bossArenaX', () => {
+    [level0, level1, level2, level3].forEach((l) => {
       expect(Array.isArray(l.tiles)).toBe(true);
       expect(Array.isArray(l.enemies)).toBe(true);
+      expect(Array.isArray(l.plants)).toBe(true);
       expect(Array.isArray(l.powerups)).toBe(true);
       expect(typeof l.bossArenaX).toBe('number');
     });
   });
 
   it('generates a non-trivial number of tiles', () => {
-    [level0, level1, level2].forEach((l) => {
+    [level0, level1, level2, level3].forEach((l) => {
       expect(l.tiles.length).toBeGreaterThan(100);
     });
   });
 
   it('includes ground tiles at y=12', () => {
-    [level0, level1, level2].forEach((l) => {
+    [level0, level1, level2, level3].forEach((l) => {
       const groundTiles = l.tiles.filter((t) => t.type === 'ground' && t.y === 12);
       expect(groundTiles.length).toBeGreaterThan(50);
     });
   });
 
   it('includes arena wall tiles', () => {
-    [level0, level1, level2].forEach((l) => {
+    [level0, level1, level2, level3].forEach((l) => {
       const walls = l.tiles.filter((t) => t.type === 'arena_wall');
       expect(walls.length).toBeGreaterThan(0);
     });
@@ -51,25 +54,61 @@ describe('generateLevel', () => {
   });
 
   it('generates enemies', () => {
-    [level0, level1, level2].forEach((l) => {
+    [level0, level1, level2, level3].forEach((l) => {
       expect(l.enemies.length).toBeGreaterThan(0);
     });
   });
 
   it('enemy types are grunt, shooter or drone', () => {
-    [level0, level1, level2].forEach((l) => {
+    [level0, level1, level2, level3].forEach((l) => {
       l.enemies.forEach((e) => {
         expect(['grunt', 'shooter', 'drone']).toContain(e.type);
       });
     });
   });
 
-  it('tile types are ground, platform, or arena_wall', () => {
-    [level0, level1, level2].forEach((l) => {
+  it('tile types are ground, platform, fragile, or arena_wall', () => {
+    [level0, level1, level2, level3].forEach((l) => {
       l.tiles.forEach((t) => {
-        expect(['ground', 'platform', 'arena_wall']).toContain(t.type);
+        expect(['ground', 'platform', 'fragile', 'arena_wall']).toContain(t.type);
       });
     });
+  });
+
+  it('generates grouped fragile platform spans with no grounded enemies on them', () => {
+    [level0, level1, level2, level3].forEach((l) => {
+      const fragiles = l.tiles.filter((t) => t.type === 'fragile');
+      expect(fragiles.length).toBeGreaterThan(0);
+      const fragileSet = new Set(fragiles.map((t) => t.x + ',' + t.y));
+      for (const ft of fragiles) {
+        expect(ft.group).toBeGreaterThan(0);
+      }
+      for (const e of l.enemies.filter((e) => e.type !== 'drone')) {
+        const key = Math.floor(e.x / TILE) + ',' + (e.y + 15) / TILE;
+        expect(fragileSet.has(key)).toBe(false);
+      }
+    });
+  });
+
+  it('places alien plants only on Xeno Jungle and only on solid ground', () => {
+    expect(level0.plants).toHaveLength(0);
+    expect(level1.plants).toHaveLength(0);
+    expect(level2.plants).toHaveLength(0);
+    expect(level3.plants.length).toBeGreaterThan(0);
+    const ground = new Set(level3.tiles.filter((t) => t.type === 'ground' && t.y === 12).map((t) => t.x));
+    for (const plant of level3.plants) {
+      const tx = Math.floor(plant.x / TILE);
+      expect(tx).toBeGreaterThanOrEqual(9);
+      expect(ground.has(tx)).toBe(true);
+      expect(ground.has(tx - 1)).toBe(true);
+      expect(ground.has(tx + 1)).toBe(true);
+    }
+  });
+
+  it('places flamethrower and missile weapon pickups', () => {
+    const types = new Set(level3.loot.map((item) => item.type));
+    expect(types.has('flamethrower')).toBe(true);
+    expect(types.has('missile')).toBe(true);
   });
 
   it('places double_jump powerup on level 0 when player lacks it', () => {

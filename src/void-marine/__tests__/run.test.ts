@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DASH_COOLDOWN, FLOOR, GAME_H, GAME_W, JUMP_VEL, MAX_HP, MAX_LIVES, PLAYER_SPEED, STEP, TILE, feel,
+  DASH_COOLDOWN,
+  FLAME_COST,
+  FLAME_MAX_FUEL,
+  FLOOR,
+  FRAGILE_BREAK_TIME,
+  FRAGILE_RESPAWN_TIME,
+  GAME_H,
+  GAME_W,
+  JUMP_VEL,
+  MAX_HP,
+  MAX_LIVES,
+  MISSILE_BOSS_DAMAGE,
+  PLAYER_SPEED,
+  STEP,
+  TILE,
+  feel,
 } from '../constants';
 import { BOSS_HP, LEVELS, type BossType } from '../levels';
 import { randomSequence } from '../pixels';
@@ -100,6 +115,7 @@ describe('movement', () => {
       for (let seed = 0; seed < 12; seed++) {
         const run = new Run({ ...newRun(level), doubleJump: false }, randomSequence(seed));
         run.enemies = [];
+        run.plants = [];
         run.items = [];
         const ground = new Set(run.layout.tiles.filter((t) => t.type === 'ground').map((t) => t.x));
         for (let frame = 0; frame < 1600 && !run.boss; frame++) {
@@ -370,7 +386,7 @@ describe('boss encounters', () => {
       const lives = run.progress.lives;
       advance(run, 120);
       expect(run.progress.lives).toBe(lives);
-      expect(run.phase.type).toBe(level === 2 ? 'won' : 'cleared');
+      expect(run.phase.type).toBe(level === LEVELS.length - 1 ? 'won' : 'cleared');
       expect(run.shots).toHaveLength(0);
     });
   }
@@ -386,5 +402,186 @@ describe('boss encounters', () => {
     advance(run, 55, { axis: 1 });
     expect(run.boss!.strike).toMatchObject({ type: 'blast', x });
     expect(run.player.x).toBeGreaterThan(x + 100);
+  });
+});
+
+describe('Xeno Jungle alien plants', () => {
+  function jungleSetup() {
+    const run = fresh(3);
+    run.enemies = [];
+    run.items = [];
+    const plant = run.plants[0];
+    expect(plant).toBeDefined();
+    return { run, plant };
+  }
+
+  it('emerges on approach, eats and damages the player, chews if trapped, and breaks out on mash', () => {
+    const { run, plant } = jungleSetup();
+    expect(plant.state).toBe('burrowed');
+    run.player.x = plant.x - 100;
+    advance(run, 1);
+    expect(plant.state).toBe('emerging');
+    advance(run, 32);
+    expect(plant.state).toBe('open');
+
+    run.player.x = plant.x;
+    advance(run, 1);
+    expect(run.trappedBy).toBe(plant);
+    expect(plant.state).toBe('eating');
+    expect(run.player.hp).toBe(MAX_HP - 1);
+    expect(run.sounds).toContain('chomp');
+
+    // Staying trapped without struggling causes chew damage even while shield is active.
+    advance(run, 66);
+    expect(run.trappedBy).toBe(plant);
+    expect(run.player.hp).toBe(MAX_HP - 2);
+
+    // Mash jump / dash to break out and destroy the plant.
+    advance(run, 1, { jump: true });
+    expect(run.trappedBy).toBe(plant);
+    advance(run, 1, { jump: true });
+    advance(run, 1, { dash: true });
+    expect(run.trappedBy).toBeNull();
+    expect(run.plants).not.toContain(plant);
+    expect(run.player.vy).toBeLessThan(0);
+    expect(run.player.shield).toBeGreaterThan(0);
+    expect(run.progress.kills).toBe(1);
+    expect(run.sounds).toContain('plantBreak');
+  });
+
+  it('lets the player dash through or shoot an open alien plant', () => {
+    const { run, plant } = jungleSetup();
+    plant.state = 'open';
+    plant.timer = 2000;
+    run.player.x = plant.x - 65;
+    advance(run, 1, { dash: true });
+    advance(run, 12);
+    expect(run.trappedBy).toBeNull();
+    expect(run.player.hp).toBe(MAX_HP);
+    expect(run.plants).not.toContain(plant);
+    expect(run.player.cooldown).toBe(0);
+  });
+});
+
+describe('flamethrower and missile launcher', () => {
+  it('uses fuel rather than time for the flamethrower and reverts when empty', () => {
+    const run = fresh(3);
+    run.enemies = [];
+    run.plants = [];
+    run.items = [{ type: 'flamethrower', x: run.player.x, y: run.player.y }];
+    advance(run, 1);
+    expect(run.player.weapon).toBe('flamethrower');
+    expect(run.player.flameFuel).toBe(FLAME_MAX_FUEL);
+
+    // Waiting 10 full seconds without firing keeps 100% fuel (unlike timed triple shot).
+    advance(run, 600);
+    expect(run.player.weapon).toBe('flamethrower');
+    expect(run.player.flameFuel).toBe(FLAME_MAX_FUEL);
+
+    advance(run, 1, { shoot: true });
+    expect(run.shots.some((s) => s.kind === 'flame')).toBe(true);
+    expect(run.player.flameFuel).toBe(FLAME_MAX_FUEL - FLAME_COST);
+
+    // Empty the tank and verify automatic fallback to the pulse rifle.
+    advance(run, 260, { shootHeld: true });
+    expect(run.player.flameFuel).toBe(0);
+    expect(run.player.weapon).toBe('rifle');
+  });
+
+  it('fires a single explosive missile that damages bosses and restores saved flamethrower fuel', () => {
+    const run = fresh(3);
+    run.enemies = [];
+    run.plants = [];
+    run.player.x = run.layout.bossArenaX + 110;
+    advance(run, 1);
+    expect(run.boss?.type).toBe('maw');
+    const bossStartHp = run.boss!.hp;
+
+    // Equip flamethrower, burn a little fuel, then pick up the 1-shot missile launcher.
+    run.player.weapon = 'flamethrower';
+    run.player.flameFuel = 60;
+    run.items = [{ type: 'missile', x: run.player.x, y: run.player.y }];
+    advance(run, 1);
+    expect(run.player.weapon).toBe('missile');
+    expect(run.player.missiles).toBe(1);
+
+    // Firing consumes the lone shot and switches back to the saved flamethrower.
+    advance(run, 1, { shoot: true });
+    expect(run.player.missiles).toBe(0);
+    expect(run.player.weapon).toBe('flamethrower');
+    expect(run.player.flameFuel).toBe(60);
+    expect(run.shots.some((s) => s.kind === 'missile')).toBe(true);
+
+    // Let the missile travel into the boss and detonate for heavy AoE damage.
+    let exploded = false;
+    for (let i = 0; i < 120 && !exploded; i++) {
+      advance(run, 1);
+      if (run.explosions.length > 0) exploded = true;
+    }
+    expect(exploded).toBe(true);
+    expect(run.boss!.hp).toBe(bossStartHp - MISSILE_BOSS_DAMAGE);
+  });
+});
+
+describe('fragile platforms', () => {
+  it('ripples fracture across a span, shatters into debris, drops the player, and reforms', () => {
+    const run = fresh(0);
+    run.enemies = [];
+    run.items = [];
+    const span = run.fragiles.filter((f) => f.group === run.fragiles[0].group).sort((a, b) => a.x - b.x);
+    expect(span.length).toBeGreaterThanOrEqual(3);
+    const [first, second, third] = span;
+
+    // Land directly on the leftmost tile of the span.
+    run.player.x = (first.x + 0.5) * TILE;
+    run.player.y = first.y * TILE - 22;
+    run.player.vy = 120;
+    run.player.grounded = false;
+    advance(run, 3);
+
+    expect(run.player.grounded).toBe(true);
+    expect(first.state).toBe('cracking');
+    expect(first.delay).toBe(0);
+    expect(second.state).toBe('cracking');
+    expect(second.delay).toBeGreaterThan(0);
+    expect(third.delay).toBeGreaterThan(second.delay);
+
+    // Wait for the first tile to break: debris spawns, player falls, later tile still cracking!
+    const breakFrames = Math.ceil(FRAGILE_BREAK_TIME / STEP);
+    advance(run, breakFrames);
+    expect(first.state).toBe('broken');
+    expect(third.state).toBe('cracking');
+    expect(run.debris.length).toBeGreaterThan(0);
+    advance(run, 3);
+    expect(run.player.grounded).toBe(false);
+    expect(run.player.vy).toBeGreaterThan(0);
+
+    // After the respawn timer, the broken tile reforms and is solid again.
+    advance(run, Math.ceil(FRAGILE_RESPAWN_TIME / STEP) + 20);
+    expect(first.state).toBe('intact');
+    expect(second.state).toBe('intact');
+    expect(third.state).toBe('intact');
+  });
+
+  it('kick-shatters a critically cracked tile immediately when jumping off it', () => {
+    const run = fresh(3);
+    run.enemies = [];
+    run.plants = [];
+    run.items = [];
+    const tile = run.fragiles[0];
+    run.player.x = (tile.x + 0.5) * TILE;
+    run.player.y = tile.y * TILE - 18;
+    run.player.vy = 40;
+    advance(run, 2);
+    expect(tile.state).toBe('cracking');
+
+    // Wait past 50% stress (critical stage), then jump off.
+    advance(run, Math.ceil((FRAGILE_BREAK_TIME * 0.55) / STEP));
+    expect(tile.state).toBe('cracking');
+    advance(run, 1, { jump: true, held: true });
+    expect(tile.state).toBe('broken');
+    expect(run.sounds).toContain('tileBreak');
+    expect(run.debris.length).toBeGreaterThanOrEqual(4);
+    expect(run.player.vy).toBeLessThan(0);
   });
 });

@@ -1,15 +1,16 @@
 import { FLOOR, GAME_W, TILE } from './constants';
 import { LEVELS } from './levels';
 
-export type TileType = 'ground' | 'platform' | 'arena_wall';
+export type TileType = 'ground' | 'platform' | 'fragile' | 'arena_wall';
 export type EnemyType = 'grunt' | 'shooter' | 'drone';
-export type Loot = 'crystal' | 'spread' | 'repair' | 'double_jump';
+export type Loot = 'crystal' | 'spread' | 'flamethrower' | 'missile' | 'repair' | 'double_jump';
 export interface Point {
   x: number;
   y: number;
 }
 export interface TileDef extends Point {
   type: TileType;
+  group?: number;
 }
 export interface EnemyDef extends Point {
   type: EnemyType;
@@ -22,6 +23,7 @@ export interface PowerupDef extends Point {
 export interface LevelData {
   tiles: TileDef[];
   enemies: EnemyDef[];
+  plants: Point[];
   powerups: PowerupDef[];
   loot: PowerupDef[];
   checkpoints: number[];
@@ -36,6 +38,7 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
   const data: LevelData = {
     tiles: [],
     enemies: [],
+    plants: [],
     powerups: [],
     loot: [],
     checkpoints: [],
@@ -44,12 +47,24 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
   const gaps = new Set<number>();
   const center = (x: number) => (x + 0.5) * TILE;
   const roll = (n: number) => Math.floor(random() * n);
-  const ledge = (x: number, y: number, length: number) => {
-    for (let i = 0; i < length; i++) data.tiles.push({ type: 'platform', x: x + i, y });
+  let fragileGroup = 0;
+  const ledge = (x: number, y: number, length: number, fragile = false) => {
+    const group = fragile ? ++fragileGroup : undefined;
+    for (let i = 0; i < length; i++) {
+      data.tiles.push(fragile ? { type: 'fragile', x: x + i, y, group } : { type: 'platform', x: x + i, y });
+    }
   };
   const enemy = (type: EnemyType, x: number, y: number, patrol = 0) =>
     data.enemies.push({ type, x: center(x), y: y * TILE - 15, patrol: patrol * TILE });
   const item = (type: Loot, x: number, y: number) => data.loot.push({ type, x: center(x), y: y * TILE - 24 });
+  const weapon = (section: number, last = false): Loot => {
+    if (levelIdx === 0 && section === 0) return 'spread';
+    if (last) return 'missile';
+    if (level.hazard === 'plants') {
+      return (['flamethrower', 'missile', 'spread'] as const)[section % 3];
+    }
+    return (['spread', 'flamethrower', 'missile'] as const)[(section + levelIdx) % 3];
+  };
 
   for (let start = 0; start + 20 <= width; start += 20) {
     const section = start / 20;
@@ -62,11 +77,11 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
     if (section >= 2 && !last && section % 3 === 2) {
       const raised = 9 + roll(2);
       ledge(start + 4, raised, 4);
-      ledge(start + 9, raised - 3, 3);
+      ledge(start + 9, raised - 3, 3, true);
       ledge(start + 14, raised, 4);
       item('crystal', start + 5, raised);
       item('repair', start + 10, raised - 3);
-      item('crystal', start + 15, raised);
+      item(weapon(section), start + 15, raised);
       enemy('grunt', start + 7, 12, 2);
       enemy('grunt', start + 12, 12, 1.5);
       enemy('shooter', start + 17, raised);
@@ -77,10 +92,10 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
       const gap = start + 7;
       for (let i = 0; i < 3; i++) gaps.add(gap + i);
       ledge(start + 5, 9, 3);
-      ledge(start + 10, 7, 4);
+      ledge(start + 10, 7, 4, true);
       ledge(start + 15, 9, 4);
       item('crystal', start + 6, 9);
-      item('spread', start + 12, 7);
+      item(weapon(section), start + 12, 7);
       item('crystal', start + 16, 9);
       enemy('drone', start + 8, 6, 1.5);
       enemy('grunt', start + 14, 12, 2);
@@ -93,7 +108,11 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
     const length = first ? 5 : 4 + roll(3);
     ledge(lane, elevation, length);
     item(
-      first || section % 3 === 0 ? 'spread' : section % 2 === 0 ? 'repair' : 'crystal',
+      first || section % 3 === 0 || level.hazard === 'plants'
+        ? weapon(section)
+        : section % 2 === 0
+          ? 'repair'
+          : 'crystal',
       lane + 1,
       elevation,
     );
@@ -104,9 +123,9 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
     if (!first && section % 2 === 1) enemy('grunt', start + 7, 12, 1);
     if (first || section % 3 !== 1) enemy('drone', start + 17, first ? 8 : 6 + roll(3), 1.5);
     if (last) {
-      ledge(start + 12, elevation - 3, 4);
-      item('crystal', start + 12, elevation - 3);
-      item('spread', start + 14, elevation - 3);
+      ledge(start + 11, elevation - 3, 5, true);
+      item('flamethrower', start + 11, elevation - 3);
+      item(weapon(section, true), start + 15, elevation - 3);
       enemy('shooter', start + 17, 12);
       item('repair', width - 2, 12);
     } else {
@@ -117,9 +136,29 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
       for (let i = -1; i <= size; i++) {
         item('crystal', gap + i, 11 - 2 * Math.sin((Math.PI * (i + 1)) / (size + 1)));
       }
-      if (section > 0 && size >= 3) {
-        ledge(gap - 1, elevation - 2, 4);
+      if (first) {
+        ledge(gap - 1, elevation - 2, 3, true);
+        item('crystal', gap, elevation - 2);
+      } else if (size >= 3) {
+        ledge(gap - 1, elevation - 2, 4, true);
         item('crystal', gap + 1, elevation - 2);
+      }
+    }
+  }
+
+  if (level.hazard === 'plants') {
+    const canRoot = (tx: number) =>
+      tx >= 9 &&
+      tx < width - 3 &&
+      !gaps.has(tx) &&
+      !gaps.has(tx - 1) &&
+      !gaps.has(tx + 1) &&
+      data.checkpoints.every((cp) => Math.abs(center(tx) - cp) > 3 * TILE) &&
+      data.plants.every((p) => Math.abs(center(tx) - p.x) >= 5 * TILE);
+    for (let start = 0; start + 20 <= width; start += 20) {
+      const picks = [start + 8 + roll(3), start + 13 + roll(3)];
+      for (const tx of picks) {
+        if (canRoot(tx)) data.plants.push({ x: center(tx), y: FLOOR });
       }
     }
   }

@@ -2,7 +2,7 @@ import { FLOOR, GAME_W, STEP } from './constants';
 import { BOSS_HP, type BossType } from './levels';
 import type { Point } from './levelgen';
 
-export type HostileShot = 'plasma' | 'fire' | 'ice';
+export type HostileShot = 'plasma' | 'fire' | 'ice' | 'spore';
 export type Blast = (source: Point, angle: number, speed: number, kind: HostileShot) => void;
 type Strike =
   { type: 'ready'; remaining: number } | { type: 'target' | 'blast'; x: number; remaining: number };
@@ -18,6 +18,7 @@ const sizes: Record<BossType, [number, number]> = {
   drone: [50, 26],
   wyrm: [56, 28],
   overlord: [34, 43],
+  maw: [44, 44],
 };
 
 export function makeBoss(type: BossType, arena: number) {
@@ -54,7 +55,7 @@ export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => voi
   const enraged = b.hp <= BOSS_HP[b.type] / 2;
 
   // Lock onto a position, not the player. After the tell they can run or dash clear.
-  if (b.type === 'overlord' || b.type === 'wyrm') {
+  if (b.type === 'overlord' || b.type === 'wyrm' || b.type === 'maw') {
     const strike = b.strike;
     strike.remaining -= STEP;
     if (strike.remaining <= 0) {
@@ -156,6 +157,23 @@ export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => voi
       const hover = 147 + Math.sin(b.age * 0.003) * 30;
       const targetY = enraged ? hover : floor - 100 * (b.moveTime / 560);
       b.y += clamp(targetY - b.y, -6, 6);
+      break;
+    case 'maw':
+      if (attacking) {
+        if (b.volleys % 3 === 0) {
+          const flank = b.x > b.arena + 380 ? 150 : 610;
+          const landing = Math.abs(b.arena + flank - target.x) < 130 ? 380 : flank;
+          b.x = b.arena + landing;
+          b.moveTime = 460;
+          if (enraged) wave('spore');
+          else slam();
+        } else {
+          fire(enraged ? 5 : 3, 195, 'spore');
+        }
+        b.next = enraged ? 920 : 1220;
+      }
+      b.moveTime = Math.max(0, b.moveTime - STEP);
+      b.y = floor - Math.abs(Math.sin(b.age * 0.0028)) * 18 - 44 * (b.moveTime / 460);
       break;
   }
 }

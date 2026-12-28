@@ -1,5 +1,19 @@
-import { DASH_COOLDOWN, FLOOR, GAME_H, GAME_W, MAX_HP, TILE, feel } from './constants';
-import { BOSS_HP, BOSS_NAMES } from './levels';
+import {
+  DASH_COOLDOWN,
+  FLAME_LIFE,
+  FLAME_MAX_FUEL,
+  FLOOR,
+  FRAGILE_BREAK_TIME,
+  FRAGILE_REFORM_PREVIEW,
+  GAME_H,
+  GAME_W,
+  MAX_HP,
+  PLANT_BREAKOUT_HITS,
+  PLANT_EMERGE_TIME,
+  TILE,
+  feel,
+} from './constants';
+import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
 import { clamp } from './boss';
 import { layer, polygon, print, rect, type Paint } from './pixels';
 import { scenery } from './scenery';
@@ -15,6 +29,7 @@ const metal = [
   ['#18204a', '#39396b', '#615590', '#afa5dc', '#69f1ed'],
   ['#2d1635', '#662745', '#a54644', '#ed9156', '#ffd76b'],
   ['#11234f', '#265796', '#538dc7', '#abddff', '#ebffff'],
+  ['#0e2420', '#1d4c3b', '#337d51', '#7dd368', '#d2ff7a'],
 ];
 
 function terrain(level: number) {
@@ -52,7 +67,28 @@ function terrain(level: number) {
       if (platform) rect(c, light, 9, 6, 14, 4);
       else rect(c, base, 9, 5, 14, 2);
     });
-  return { ground: tile(false, false), strip: tile(false, true), platform: tile(true, false) };
+  const fragile = layer(32, 16, (c) => {
+    rect(c, ink, 0, 0, 32, 14);
+    rect(c, ink, 2, 14, 28, 2);
+    rect(c, dark, 1, 2, 30, 10);
+    // Diagonal energy-lattice segments so fragile spans read unmistakably as unstable.
+    for (let i = 0; i < 4; i++) {
+      const sx = 2 + i * 7;
+      rect(c, base, sx, 3, 6, 8);
+      rect(c, mid, sx + 1, 4, 4, 5);
+      rect(c, light, sx + 2, 5, 2, 3);
+    }
+    rect(c, edge, 0, 0, 32, 3);
+    rect(c, light, 1, 0, 30, 2);
+    rect(c, white, 5, 0, 8, 1);
+    rect(c, white, 19, 0, 8, 1);
+    // Underside emitter nodes and center stress seam.
+    rect(c, light, 6, 12, 4, 2);
+    rect(c, light, 22, 12, 4, 2);
+    rect(c, ink, 15, 2, 2, 10);
+    rect(c, light, 15, 4, 2, 3);
+  });
+  return { ground: tile(false, false), strip: tile(false, true), platform: tile(true, false), fragile };
 }
 
 function drawSprite(c: Paint, img: HTMLCanvasElement, x: number, y: number, dir = 1, scale = 2) {
@@ -141,12 +177,34 @@ function hud(c: Paint, run: Run) {
     print(c, 'X' + run.combo, 618, 32, mint, 2, 'left', true);
     rect(c, mint, 618, 50, (32 * run.chain) / 2400, 2);
   }
-  if (p.spread || progress.doubleJump) {
-    const label =
-      (progress.doubleJump ? 'JUMP X2' : '') +
-      (p.spread ? '  TRIPLE ' + Math.ceil(p.spread / 1000) + 'S' : '');
-    rect(c, dark, 12, 64, label.trim().length * 12 + 18, 26);
-    print(c, label.trim(), 22, 70, p.spread ? gold : mint);
+  const hasFlame = p.flameFuel > 0;
+  const hasMissile = p.missiles > 0;
+  if (p.spread || progress.doubleJump || hasFlame || hasMissile) {
+    let x = 12;
+    const tag = (text: string, color: string, extraW = 0) => {
+      const w = text.length * 12 + 18 + extraW;
+      rect(c, dark, x, 64, w, 26);
+      print(c, text, x + 10, 70, color);
+      const startX = x + 10 + text.length * 12 + 6;
+      x += w + 6;
+      return startX;
+    };
+    if (progress.doubleJump) tag('JUMP X2', mint);
+    if (p.weapon === 'flamethrower' && hasFlame) {
+      const bx = tag('FLAME', '#ff9b4a', 72);
+      rect(c, '#383360', bx, 72, 64, 10);
+      rect(c, '#ff7b29', bx, 72, 64 * clamp(p.flameFuel / FLAME_MAX_FUEL, 0, 1), 10);
+      rect(c, '#ffe066', bx, 72, 64 * clamp(p.flameFuel / FLAME_MAX_FUEL, 0, 1), 3);
+    } else if (p.weapon === 'missile' && hasMissile) {
+      tag('MISSILE X1', '#ff706b');
+    }
+    if (p.spread) tag('TRIPLE ' + Math.ceil(p.spread / 1000) + 'S', gold);
+    if (p.weapon !== 'missile' && hasMissile) tag('MISSILE X1', '#c76c74');
+    if (p.weapon !== 'flamethrower' && hasFlame) {
+      const bx = tag('FLAME', '#b87a56', 44);
+      rect(c, '#383360', bx, 73, 36, 8);
+      rect(c, '#d97a41', bx, 73, 36 * clamp(p.flameFuel / FLAME_MAX_FUEL, 0, 1), 8);
+    }
   }
 }
 
@@ -169,7 +227,7 @@ function overlay(c: Paint, run: Run, paused: boolean) {
   const detail = paused
     ? 'DASH THROUGH ENEMIES TO RECHARGE'
     : cleared
-      ? 'NEXT   ' + (progress.level === 0 ? 'LAVA DEPTHS' : 'ICE CITADEL')
+      ? 'NEXT   ' + (LEVELS[progress.level + 1]?.name ?? '')
       : lost
         ? 'SECTOR 0' + (progress.level + 1) + '   ' + run.theme.name
         : 'LIFE BONUS   +' + progress.lives * 500;
@@ -182,7 +240,9 @@ export function renderer(run: Run) {
   const sky = scenery(run.progress.level);
   const sprites = createTextures();
   const tiles = terrain(run.progress.level);
+  const glow = metal[run.progress.level][4];
   const ground = new Set(run.layout.tiles.filter((t) => t.type === 'ground').map((t) => t.x));
+  const fragileCoords = new Set(run.fragiles.map((f) => f.x + ',' + f.y));
   return (c: Paint, paused: boolean) => {
     const { time: t, player: p, boss: b } = run;
     const camera = Math.round(run.camera);
@@ -196,7 +256,7 @@ export function renderer(run: Run) {
     for (const tile of run.layout.tiles) {
       const x = tile.x * TILE,
         y = tile.y * TILE;
-      if (x < camera - TILE || x > camera + GAME_W || tile.y === 13) continue;
+      if (x < camera - TILE || x > camera + GAME_W || tile.y === 13 || tile.type === 'fragile') continue;
       if (tile.type === 'arena_wall') {
         c.drawImage(tiles.ground, x, y);
         rect(c, '#fa6d6d', x + 2, y + 1, 4, 24);
@@ -220,6 +280,88 @@ export function renderer(run: Run) {
         }
       }
     }
+    for (const ft of run.fragiles) {
+      const x = ft.x * TILE,
+        y = ft.y * TILE;
+      if (x < camera - TILE || x > camera + GAME_W) continue;
+      const leftEnd = !fragileCoords.has(ft.x - 1 + ',' + ft.y);
+      const rightEnd = !fragileCoords.has(ft.x + 1 + ',' + ft.y);
+      if (ft.state === 'broken') {
+        // Subtle ghost blueprint + converging hard-light reform animation.
+        if (leftEnd) {
+          rect(c, ink, x - 2, y - 1, 5, 16);
+          rect(c, glow + '55', x - 1, y + 1, 3, 12);
+        }
+        if (rightEnd) {
+          rect(c, ink, x + TILE - 3, y - 1, 5, 16);
+          rect(c, glow + '55', x + TILE - 2, y + 1, 3, 12);
+        }
+        if (ft.timer <= FRAGILE_REFORM_PREVIEW) {
+          const prog = 1 - clamp(ft.timer / FRAGILE_REFORM_PREVIEW, 0, 1);
+          const span = Math.max(2, Math.round(16 * prog));
+          c.globalAlpha = 0.35 + prog * 0.65;
+          rect(c, glow, x, y, span, 3);
+          rect(c, glow, x + TILE - span, y, span, 3);
+          rect(c, glow + '44', x, y + 3, span, 8);
+          rect(c, glow + '44', x + TILE - span, y + 3, span, 8);
+          if (prog > 0.7 && t % 80 < 40) rect(c, white, x + 2, y + 1, TILE - 4, 2);
+          c.globalAlpha = 1;
+        } else {
+          for (let dx = 4; dx < TILE - 4; dx += 8) rect(c, glow + '33', x + dx, y + 1, 4, 2);
+        }
+        continue;
+      }
+      const cracking = ft.state === 'cracking' && ft.delay <= 0;
+      const stress = cracking ? 1 - clamp(ft.timer / FRAGILE_BREAK_TIME, 0, 1) : 0;
+      const sag = (ft.sag > 0 ? Math.ceil((ft.sag / 140) * 3) : 0) + (stress > 0.65 ? 1 : 0);
+      const jx =
+        shake && stress > 0.35
+          ? Math.round(Math.sin(t * 0.28 + ft.x * 9) * (stress > 0.72 ? 2 : 1))
+          : 0;
+      const dx = x + jx;
+      const dy = y + sag;
+      c.drawImage(tiles.fragile, dx, dy);
+      if (leftEnd) {
+        rect(c, ink, dx - 2, dy - 1, 5, 16);
+        rect(c, cracking && stress > 0.65 ? '#ff5964' : glow, dx - 1, dy + 1, 3, 12);
+      }
+      if (rightEnd) {
+        rect(c, ink, dx + TILE - 3, dy - 1, 5, 16);
+        rect(c, cracking && stress > 0.65 ? '#ff5964' : glow, dx + TILE - 2, dy + 1, 3, 12);
+      }
+      if (cracking) {
+        const tint =
+          stress > 0.72
+            ? t % 80 < 40
+              ? '#fff7d499'
+              : '#ff435688'
+            : stress > 0.38
+              ? '#ffbe4455'
+              : '#ffffff28';
+        rect(c, tint, dx + 1, dy + 1, TILE - 2, 11);
+        // Progressive fracture web splitting the plate from impact center outward.
+        rect(c, ink, dx + 15, dy + 1, 2, 5);
+        rect(c, ink, dx + 13, dy + 5, 2, 6);
+        rect(c, white, dx + 16, dy + 2, 1, 4);
+        if (stress > 0.35) {
+          rect(c, ink, dx + 17, dy + 4, 4, 2);
+          rect(c, ink, dx + 20, dy + 6, 3, 5);
+          rect(c, gold, dx + 18, dy + 5, 3, 1);
+        }
+        if (stress > 0.68) {
+          rect(c, ink, dx + 9, dy + 4, 4, 2);
+          rect(c, ink, dx + 7, dy + 6, 3, 6);
+          rect(c, '#ff5964', dx + 3, dy + 1, TILE - 6, 2);
+        }
+      } else if (ft.state === 'cracking' && ft.delay > 0) {
+        // Approaching domino ripple telegraph flash.
+        rect(c, '#fff6bd44', dx + 1, dy + 1, TILE - 2, 3);
+      } else {
+        // Subtle idle energy pulse along the intact bridge so it catches the eye.
+        const pulse = Math.floor((t * 0.04 + ft.x * 5) % (TILE - 6));
+        rect(c, white, dx + 2 + pulse, dy + 1, 4, 1);
+      }
+    }
     for (const x of run.layout.checkpoints) {
       rect(c, ink, x - 5, FLOOR - 62, 10, 62);
       rect(c, '#73669e', x - 2, FLOOR - 62, 4, 62);
@@ -230,14 +372,82 @@ export function renderer(run: Run) {
       if (item.x < camera - 20 || item.x > camera + 820) continue;
       const y = item.y + Math.sin(t * 0.005 + item.x * 0.02) * 4;
       if (item.type !== 'crystal') {
-        const label = item.type === 'double_jump' ? 'JUMP X2' : item.type === 'repair' ? 'REPAIR' : 'TRIPLE';
+        const label =
+          item.type === 'double_jump'
+            ? 'JUMP X2'
+            : item.type === 'repair'
+              ? 'REPAIR'
+              : item.type === 'flamethrower'
+                ? 'FLAME'
+                : item.type === 'missile'
+                  ? 'MISSILE'
+                  : 'TRIPLE';
+        const color =
+          item.type === 'double_jump'
+            ? mint
+            : item.type === 'flamethrower'
+              ? '#ff9b4a'
+              : item.type === 'missile'
+                ? '#ff706b'
+                : gold;
         const center = clamp(item.x, camera + 49, camera + GAME_W - 49);
         rect(c, ink, center - 48, y - 43, 96, 22);
-        print(c, label, center, y - 39, item.type === 'double_jump' ? mint : gold, 2, 'center');
+        print(c, label, center, y - 39, color, 2, 'center');
       }
       drawSprite(c, sprites.loot[item.type][0], item.x, y);
     }
 
+    for (const pl of run.plants) {
+      if (pl.x < camera - 48 || pl.x > camera + GAME_W + 48) continue;
+      const plantFlash = flash && pl.flash ? 1 : 0;
+      if (pl.state === 'burrowed') {
+        drawSprite(c, sprites.plants.burrowed[0], pl.x, FLOOR - 5);
+        if (Math.sin(t * 0.008 + pl.x) > 0.35) {
+          rect(c, '#b7ff66', pl.x - 4, FLOOR - 11, 2, 2);
+          rect(c, '#ee5ad2', pl.x + 3, FLOOR - 10, 2, 2);
+        }
+      } else if (pl.state === 'emerging' || pl.state === 'retreating') {
+        const prog =
+          pl.state === 'emerging'
+            ? 1 - clamp(pl.timer / PLANT_EMERGE_TIME, 0, 1)
+            : clamp(pl.timer / 340, 0, 1);
+        const rumble = shake && pl.state === 'emerging' ? Math.sin(t * 0.14) * 2 : 0;
+        const img = sprites.plants.open[plantFlash];
+        const drawH = Math.max(4, Math.round(img.height * prog));
+        c.drawImage(
+          img,
+          0,
+          0,
+          img.width,
+          drawH,
+          Math.round(pl.x - img.width + rumble),
+          Math.round(FLOOR - drawH * 2),
+          img.width * 2,
+          drawH * 2,
+        );
+        drawSprite(c, sprites.plants.burrowed[0], pl.x, FLOOR - 5);
+        if (pl.state === 'emerging') warning(c, pl.x, FLOOR - 68, warningTime);
+      } else if (pl.state === 'open') {
+        const sway = Math.sin(t * 0.012 + pl.x) * 2;
+        drawSprite(c, sprites.plants.open[plantFlash], pl.x + sway, FLOOR - 20);
+      } else if (pl.state === 'eating') {
+        const jiggle = shake ? (pl.jiggle > 0 ? Math.sin(t * 0.25) * 4 : Math.sin(t * 0.03) * 1.5) : 0;
+        drawSprite(c, sprites.plants.eating[plantFlash], pl.x + jiggle, FLOOR - 18);
+        const barW = 76;
+        const bx = clamp(pl.x, camera + 52, camera + GAME_W - 52);
+        rect(c, ink, bx - barW / 2 - 4, FLOOR - 78, barW + 8, 30);
+        print(c, 'MASH!', bx, FLOOR - 74, warningTime % 220 < 110 ? gold : mint, 2, 'center', true);
+        rect(c, '#383360', bx - barW / 2, FLOOR - 56, barW, 6);
+        rect(
+          c,
+          '#7dff6b',
+          bx - barW / 2,
+          FLOOR - 56,
+          barW * clamp(pl.struggle / PLANT_BREAKOUT_HITS, 0, 1),
+          6,
+        );
+      }
+    }
     for (const e of run.enemies) {
       if (e.x < camera - 30 || e.x > camera + 830) continue;
       const walk = e.type === 'grunt' ? Math.sin(t * 0.018) * 2 : 0;
@@ -249,7 +459,8 @@ export function renderer(run: Run) {
       const strike = b.strike;
       if (strike.type !== 'ready') {
         const cold = b.type === 'overlord';
-        const warningColor = cold ? '#74cef9' : '#ff8364';
+        const vine = b.type === 'maw';
+        const warningColor = cold ? '#74cef9' : vine ? '#6eff63' : '#ff8364';
         const x = strike.x;
         if (strike.type === 'target') {
           rect(c, warningColor + '40', x - 38, 63, 76, FLOOR - 63);
@@ -263,10 +474,10 @@ export function renderer(run: Run) {
           warning(c, x, 105, warningTime);
         } else {
           rect(c, warningColor, x - 37, 60, 74, FLOOR - 60);
-          rect(c, cold ? '#a4fdff' : '#ffcc49', x - 28, 60, 56, FLOOR - 60);
+          rect(c, cold ? '#a4fdff' : vine ? '#ee5ad2' : '#ffcc49', x - 28, 60, 56, FLOOR - 60);
           for (let y = 60; y < FLOOR; y += 4) {
             const w = 18 + Math.sin(y * 0.15 + t * 0.04) * 7;
-            rect(c, '#fffce5', x - w, y, 2 * w, 4);
+            rect(c, vine ? '#e5ffbd' : '#fffce5', x - w, y, 2 * w, 4);
           }
         }
       }
@@ -289,7 +500,7 @@ export function renderer(run: Run) {
         }
       }
     }
-    if (run.phase.type !== 'lost' && run.phase.type !== 'respawning') {
+    if (run.phase.type !== 'lost' && run.phase.type !== 'respawning' && !run.trappedBy) {
       const frame = !p.grounded ? 4 : Math.abs(p.vx) > 20 ? Math.floor(t / 84) % 4 : 0;
       if (p.dash) {
         for (let i = 1; i <= 4; i++) {
@@ -320,12 +531,42 @@ export function renderer(run: Run) {
       if (s.kind === 'bolt') {
         rect(c, '#09ccc0', s.x - 9, s.y - 3, 18, 6);
         rect(c, '#ecffcf', s.x - 6, s.y - 2, 12, 4);
+      } else if (s.kind === 'flame') {
+        const ratio = clamp((s.life ?? 0) / FLAME_LIFE, 0, 1);
+        const r = Math.round(6 + (1 - ratio) * 10);
+        rect(c, ratio > 0.35 ? '#e83b3b' : '#7a2538', s.x - r, s.y - r, r * 2, r * 2);
+        rect(c, ratio > 0.25 ? '#ff8e2b' : '#c94332', s.x - r * 0.72, s.y - r * 0.72, r * 1.44, r * 1.44);
+        if (ratio > 0.4) rect(c, '#fff6b0', s.x - r * 0.4, s.y - r * 0.4, r * 0.8, r * 0.8);
+      } else if (s.kind === 'missile') {
+        const dir = s.vx < 0 ? -1 : 1;
+        rect(c, ink, s.x - 13, s.y - 6, 26, 12);
+        rect(c, '#dfe5ff', s.x - 8, s.y - 4, 16, 8);
+        rect(c, '#ff3b4e', dir > 0 ? s.x + 5 : s.x - 12, s.y - 4, 7, 8);
+        rect(c, '#63689a', dir > 0 ? s.x - 11 : s.x + 5, s.y - 6, 5, 12);
+        rect(c, '#ff8f2b', dir > 0 ? s.x - 18 : s.x + 12, s.y - 3, 6, 6);
+        rect(c, '#fff4a3', dir > 0 ? s.x - 15 : s.x + 12, s.y - 2, 3, 4);
       } else {
+        const color = s.kind === 'ice' ? '#36c5ff' : s.kind === 'spore' ? '#57ff5e' : '#ff3946';
+        const core = s.kind === 'ice' ? white : s.kind === 'spore' ? '#f8ffba' : '#ffea67';
         rect(c, ink, s.x - 6, s.y - 6, 12, 12);
-        rect(c, s.kind === 'ice' ? '#36c5ff' : '#ff3946', s.x - 5, s.y - 7, 10, 14);
-        rect(c, s.kind === 'ice' ? '#36c5ff' : '#ff3946', s.x - 7, s.y - 5, 14, 10);
-        rect(c, s.kind === 'ice' ? white : '#ffea67', s.x - 3, s.y - 3, 6, 6);
+        rect(c, color, s.x - 5, s.y - 7, 10, 14);
+        rect(c, color, s.x - 7, s.y - 5, 14, 10);
+        rect(c, core, s.x - 3, s.y - 3, 6, 6);
       }
+    }
+    for (const ex of run.explosions) {
+      const p0 = 1 - ex.time / ex.maxTime;
+      const rad = Math.round(ex.radius * (0.35 + p0 * 0.72));
+      c.globalAlpha = clamp(1 - p0 * 0.85, 0, 1);
+      rect(c, '#ff4d36', ex.x - rad, ex.y - rad * 0.65, rad * 2, rad * 1.3);
+      rect(c, '#ff4d36', ex.x - rad * 0.65, ex.y - rad, rad * 1.3, rad * 2);
+      const inner = Math.round(rad * 0.68);
+      rect(c, '#ffb738', ex.x - inner, ex.y - inner, inner * 2, inner * 2);
+      if (p0 < 0.55) {
+        const core = Math.round(rad * 0.36);
+        rect(c, '#fffbd1', ex.x - core, ex.y - core, core * 2, core * 2);
+      }
+      c.globalAlpha = 1;
     }
     if (run.theme.hazard === 'lava') {
       const y = Math.min(423, run.lava);
@@ -341,6 +582,16 @@ export function renderer(run: Run) {
         rect(c, '#ffe864', camera + x, top, 8, 4);
       }
     }
+    for (const d of run.debris) {
+      const flip = Math.floor(t / 70 + d.x) % 2 === 0;
+      const w = flip ? d.w : d.h;
+      const h = flip ? d.h : d.w;
+      c.globalAlpha = clamp(d.time / 220, 0, 1);
+      rect(c, ink, d.x - w / 2 - 1, d.y - h / 2 - 1, w + 2, h + 2);
+      rect(c, d.color, d.x - w / 2, d.y - h / 2, w, h);
+      rect(c, d.highlight, d.x - w / 2, d.y - h / 2, w, 2);
+    }
+    c.globalAlpha = 1;
     for (const pr of run.particles) {
       const size = pr.time > 130 ? 5 : 3;
       rect(c, pr.color, pr.x, pr.y, size, size);

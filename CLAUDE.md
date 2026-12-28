@@ -5,7 +5,7 @@ browser games built with phaser 3 + typescript. vite multi-page build, deployed 
 ## games
 
 - `src/camera-sneak/` — stealth game (dodge security cameras)
-- `src/void-marine/` — side-scrolling run-and-gun (3 worlds, 5 bosses)
+- `src/void-marine/` — side-scrolling run-and-gun (4 worlds, 6 bosses)
 
 each has its own `CLAUDE.md` with full architecture docs.
 

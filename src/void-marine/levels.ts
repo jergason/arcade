@@ -1,5 +1,5 @@
-export type BossType = 'mech' | 'brute' | 'drone' | 'wyrm' | 'overlord';
-export type HazardType = 'lava' | 'icicles' | null;
+export type BossType = 'mech' | 'brute' | 'drone' | 'wyrm' | 'overlord' | 'maw';
+export type HazardType = 'lava' | 'icicles' | 'plants' | null;
 
 export interface LevelDef {
   name: string;
@@ -47,6 +47,17 @@ export const LEVELS: LevelDef[] = [
     levelWidth: 130,
     powerupX: null,
   },
+  {
+    name: 'XENO JUNGLE',
+    subtitle: 'THE HUNGRY CANOPY',
+    enemySpeedMult: 1.2,
+    enemyShootMult: 0.75,
+    slippery: false,
+    hazard: 'plants',
+    bossPool: ['maw'],
+    levelWidth: 140,
+    powerupX: null,
+  },
 ];
 
 export const BOSS_NAMES: Record<BossType, string> = {
@@ -55,6 +66,7 @@ export const BOSS_NAMES: Record<BossType, string> = {
   drone: 'DEATH WING',
   wyrm: 'MAGMA WYRM',
   overlord: 'CRYO OVERLORD',
+  maw: 'VENOM MAW',
 };
 
 export const BOSS_HP: Record<BossType, number> = {
@@ -63,4 +75,5 @@ export const BOSS_HP: Record<BossType, number> = {
   drone: 24,
   wyrm: 40,
   overlord: 48,
+  maw: 44,
 };

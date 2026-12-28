@@ -37,6 +37,18 @@ const palettes = [
     '#101d46',
     '#64f8fa',
   ],
+  [
+    '#061918',
+    '#0f352e',
+    '#1c5c43',
+    '#4c9d5c',
+    '#b8eb72',
+    '#1e4f3c',
+    '#12382c',
+    '#0c2620',
+    '#071714',
+    '#a4ff5e',
+  ],
 ];
 
 export function sparkle(c: Paint, x: number, y: number, color: string) {
@@ -50,6 +62,7 @@ function planet(c: Paint, cx: number, cy: number, radius: number, level: number)
     ['#ffe7af', '#ffc48e', '#ff9a80', '#f67686', '#db5c94', '#ac4b98', '#783c96', '#57358c'],
     ['#fff5a1', '#ffe676', '#ffb04c', '#ff883f', '#ff622a', '#eb4229', '#bb2e2c', '#882338'],
     ['#edffff', '#b6fff3', '#93f8f3', '#6ee1f4', '#6bb5ec', '#628fe3', '#5478d5', '#4352bb'],
+    ['#e5ffc2', '#aaf284', '#66d98c', '#3db397', '#2d848d', '#285a7a', '#223866', '#18224a'],
   ][level];
   const r = randomSequence(745);
   const halo = c.createRadialGradient(cx, cy, radius, cx, cy, radius * 1.8);
@@ -123,13 +136,20 @@ function sky(level: number, title: boolean) {
         const half = Math.round(Math.sqrt(39 ** 2 - y ** 2));
         if (y < 0 || y % 8 > y / 12) rect(c, y < 0 ? '#ffac59' : '#ed643e', 114 - half, 96 + y, half * 2);
       }
-    } else {
+    } else if (level === 2) {
       planet(c, 307, 80, 23, level);
       for (let x = 0; x < 400; x++) {
         const h = 40 + Math.round(Math.sin(x * 0.04) * 14 + Math.cos(x * 0.1) * 3);
         const y = 38 + Math.sin(x * 0.026) * 9 + Math.sin(x * 0.08) * 5;
         rect(c, x % 4 ? '#52face17' : '#5af6de2d', x, y, 1, h);
         rect(c, '#64efd42b', x, y + h - 8, 1, 9);
+      }
+    } else {
+      planet(c, 286, 72, 29, level);
+      for (let x = 0; x < 400; x += 2) {
+        const y = 128 + Math.sin(x * 0.03) * 8;
+        rect(c, '#8dff6a22', x, y, 2, 22);
+        rect(c, '#d8ff7a18', x, y + 10, 2, 14);
       }
     }
     // Thin ribbons of illuminated cloud.
@@ -192,6 +212,17 @@ function ridge(level: number, depth: number) {
       }
       return;
     }
+    if (level === 3 && depth === 0) {
+      for (let x = -8; x < 410; x += 22) {
+        const crown = 108 + Math.round(r() * 34);
+        const w = 18 + Math.round(r() * 14);
+        rect(c, '#194a38', x - 3, crown + 10, 6, 225 - crown);
+        polygon(c, '#296e4d', x - w, crown + 16, x - w * 0.5, crown, x + w * 0.5, crown, x + w, crown + 16);
+        polygon(c, '#4ca361', x - w * 0.65, crown + 5, x - w * 0.3, crown, x + w * 0.3, crown, x + w * 0.65, crown + 5);
+        if (r() > 0.5) rect(c, '#b7ff66', x - 2 + Math.round(r() * 6), crown + 9, 2, 2);
+      }
+      return;
+    }
     let h = 0;
     const heights = Array.from({ length: 40 }, () => {
       h = Math.min(25, Math.max(-24, h + (r() - 0.5) * 40));
@@ -214,6 +245,51 @@ function station(level: number, front: boolean) {
     light = colors[front ? 7 : 6];
   const glow = colors[9];
   return layer(400, 225, (c) => {
+    if (level === 3) {
+      let x = 0;
+      while (x < 400) {
+        const w = 8 + Math.floor(r() * 14);
+        const top = Math.round((front ? 132 : 148) - r() * 32);
+        rect(c, dark, x, top, w, 225 - top);
+        rect(c, light, x, top, 2, 225 - top);
+        const canopyW = w + 10 + Math.floor(r() * 14);
+        polygon(
+          c,
+          dark,
+          x - canopyW * 0.35,
+          top + 12,
+          x,
+          top - 8,
+          x + w,
+          top - 8,
+          x + w + canopyW * 0.35,
+          top + 12,
+        );
+        polygon(c, light, x - 2, top - 2, x + 2, top - 8, x + w - 2, top - 8, x + w + 2, top - 2);
+        for (let v = 0; v < 3; v++) {
+          const vx = x - 4 + Math.floor(r() * (w + 8));
+          const len = 14 + Math.floor(r() * 34);
+          rect(c, dark, vx, top + 10, 2, len);
+          if (r() > 0.55) rect(c, r() > 0.7 ? '#ee5ad2' : glow, vx, top + 10 + len, 2, 3);
+        }
+        x += w + 10 + Math.floor(r() * 18);
+      }
+      if (front) {
+        for (const [vx, vy] of [
+          [16, 128],
+          [144, 134],
+          [268, 124],
+          [348, 136],
+        ]) {
+          for (let k = 0; k < 72 && vx + k < 400; k++) {
+            const sag = Math.sin((k / 72) * Math.PI) * 18;
+            rect(c, dark, vx + k, vy + sag, 1, 2);
+            if (k % 18 === 9) rect(c, glow, vx + k, vy + sag + 2, 2, 2);
+          }
+        }
+      }
+      return;
+    }
     const tower = (x: number, top: number, w: number) => {
       rect(c, dark, x, top, w, 225 - top);
       rect(c, light, x, top, 2, 225 - top);
@@ -310,8 +386,10 @@ export function scenery(level: number, title = false) {
       rect(c, '#080d3155', 0, 0, 400, 225);
       for (let i = 0; i < 42; i++) {
         const x = (i * 101 + 400 - ((camera * 0.18) % 400) + Math.sin(i + t / 700) * 5) % 400;
-        const y = (i * 75 + ((t * (level === 1 ? -0.03 : 0.014)) % 200) + 200) % 200;
-        rect(c, ['#dfddff88', '#ff9034', '#eefeff'][level], x, y, 1, level === 2 ? 2 : 1);
+        const speed = level === 1 ? -0.03 : level === 3 ? -0.012 : 0.014;
+        const y = (i * 75 + ((t * speed) % 200) + 200) % 200;
+        const color = ['#dfddff88', '#ff9034', '#eefeff', i % 3 === 0 ? '#ee5ad2cc' : '#b7ff66cc'][level];
+        rect(c, color, x, y, level === 3 && i % 4 === 0 ? 2 : 1, level === 2 || level === 3 ? 2 : 1);
       }
     }
     c.restore();

@@ -188,7 +188,7 @@ export class TitleScene extends Phaser.Scene {
       )
         return;
       if (e.code === 'Space' || e.code === 'Enter') start();
-      if (import.meta.env.DEV && /^[123]$/.test(e.key)) start(Number(e.key) - 1, true);
+      if (import.meta.env.DEV && /^[1-4]$/.test(e.key)) start(Number(e.key) - 1, true);
     });
     this.update = (time: number) => {
       background(c, 0, time);

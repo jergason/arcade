@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { LEVELS, BOSS_NAMES, BOSS_HP, type BossType } from '../levels';
 
 describe('level definitions', () => {
-  it('has exactly 3 levels', () => {
-    expect(LEVELS).toHaveLength(3);
+  it('has exactly 4 levels', () => {
+    expect(LEVELS).toHaveLength(4);
   });
 
   it('each level has a name and subtitle', () => {
@@ -37,16 +37,18 @@ describe('level definitions', () => {
     expect(LEVELS[0].powerupX).not.toBeNull();
     expect(LEVELS[1].powerupX).toBeNull();
     expect(LEVELS[2].powerupX).toBeNull();
+    expect(LEVELS[3].powerupX).toBeNull();
   });
 
-  it('reserves lava for Lava Depths and icicles for Ice Citadel', () => {
-    expect(LEVELS.map((level) => level.hazard)).toEqual([null, 'lava', 'icicles']);
+  it('reserves lava for Lava Depths, icicles for Ice Citadel, and plants for Xeno Jungle', () => {
+    expect(LEVELS.map((level) => level.hazard)).toEqual([null, 'lava', 'icicles', 'plants']);
   });
 
   it('only level 3 is slippery', () => {
     expect(LEVELS[0].slippery).toBe(false);
     expect(LEVELS[1].slippery).toBe(false);
     expect(LEVELS[2].slippery).toBe(true);
+    expect(LEVELS[3].slippery).toBe(false);
   });
 
   it('enemy speed/shoot multipliers are positive', () => {
@@ -58,11 +60,11 @@ describe('level definitions', () => {
 });
 
 describe('boss definitions', () => {
-  const allBossTypes: BossType[] = ['mech', 'brute', 'drone', 'wyrm', 'overlord'];
+  const allBossTypes: BossType[] = ['mech', 'brute', 'drone', 'wyrm', 'overlord', 'maw'];
 
-  it('has 5 boss types', () => {
-    expect(Object.keys(BOSS_NAMES)).toHaveLength(5);
-    expect(Object.keys(BOSS_HP)).toHaveLength(5);
+  it('has 6 boss types', () => {
+    expect(Object.keys(BOSS_NAMES)).toHaveLength(6);
+    expect(Object.keys(BOSS_HP)).toHaveLength(6);
   });
 
   it('every boss type appears in at least one level', () => {

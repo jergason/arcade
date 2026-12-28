@@ -5,17 +5,17 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 ## Controls
 
 - Move with A/D or Left/Right. Jump with W or Up. Hold for height and press again for a double jump after collecting the upgrade.
-- Hold Space to shoot. Shift or X dashes through enemies and projectiles. Defeating an enemy with a dash immediately recharges it.
+- Hold Space to shoot. Weapon pickups include timed Triple Shot, fuel-limited Flamethrower, and single-shot explosive Missile Launcher. Shift or X dashes through enemies and projectiles. Defeating an enemy with a dash immediately recharges it. If eaten by an alien plant in Xeno Jungle, mash Jump, Dash, Shoot, or Left/Right to break free.
 - Escape or P pauses. M toggles audio. F toggles fullscreen. V or the FX button toggles screen shake and flashes, which start disabled if the system requests reduced motion. Use Enter to start, resume, continue, or play again. R also works on end screens.
 - On touchscreens, slide between the arrows to reverse while holding Fire. The game pauses on focus loss.
-- In development builds only, 1/2/3 on the title screen start a practice sector. B jumps to the current sector's boss. Practice runs don't update the local high score.
+- In development builds only, 1/2/3/4 on the title screen start a practice sector. B jumps to the current sector's boss. Practice runs don't update the local high score.
 
 ## Architecture
 
 - `main.ts` boots Phaser in Canvas mode. `TitleScene.ts` and `GameScene.ts` own scene transitions. The HTML entry point, `game.css`, `ui.ts`, and `touch.ts` provide the frame, buttons and input.
 - `run.ts` owns a sector's simulation. Call `Run.step(input)` once per fixed 60 Hz tick. Movement, collisions, timers and enemy patterns use game time. Input edges are consumed once. Only progress carries between sectors.
-- `levelgen.ts` assembles randomized sections, safe checkpoints, pickups and a boss arena from the themes in `levels.ts`. It accepts an optional random source for tests. Tile coordinates use grid units. Actors use pixel centers.
-- `boss.ts` controls all five boss patterns. Void Station picks one of three bosses. Lava Depths has rising lava and the Magma Wyrm. Ice Citadel has slippery footing and falling icicles that chill on hit. Platforms provide cover until the Cryo Overlord arena, where breakable ice walls appear.
+- `levelgen.ts` assembles randomized sections, safe checkpoints, pickups, fragile ripple-shatter platforms, and a boss arena from the themes in `levels.ts`. It accepts an optional random source for tests. Tile coordinates use grid units. Actors use pixel centers.
+- `boss.ts` controls all six boss patterns. Void Station picks one of three bosses. Lava Depths has rising lava and the Magma Wyrm. Ice Citadel has slippery footing and falling icicles that chill on hit. Platforms provide cover until the Cryo Overlord arena, where breakable ice walls appear. Xeno Jungle has burrowed carnivorous alien plants that erupt to swallow the player (mash to break out) and ends with the Venom Maw boss.
 - `render.ts` draws the world, HUD and overlays. `pixels.ts`, `scenery.ts`, `portrait.ts` and `textures.ts` generate art and lettering locally. The screen texture is reused across scenes.
 - `sfx.ts` synthesizes sound effects and the backing track using Web Audio.
 
