@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { generateLevel, type LevelData } from '../levelgen';
+import { ENEMY_STATS, generateLevel, type LevelData } from '../levelgen';
 import { TILE } from '../constants';
 import { LEVELS } from '../levels';
 
@@ -144,9 +144,9 @@ describe('generateLevel', () => {
         for (const x of data.checkpoints) {
           expect(solid.has(Math.floor(x / TILE) + ',12')).toBe(true);
         }
-        for (const e of data.enemies.filter((e) => e.type !== 'drone')) {
+        for (const e of data.enemies.filter((e) => e.type !== 'drone' && e.type !== 'sentry')) {
           for (const x of [e.x - e.patrol, e.x, e.x + e.patrol]) {
-            expect(solid.has(Math.floor(x / TILE) + ',' + (e.y + 15) / TILE)).toBe(true);
+            expect(solid.has(Math.floor(x / TILE) + ',' + (e.y + ENEMY_STATS[e.type].radius) / TILE)).toBe(true);
           }
         }
       });

@@ -35,9 +35,9 @@ import {
   FRAGILE_RESPAWN_TIME,
   feel,
 } from './constants';
-import { generateLevel, type Point, type EnemyDef, type PowerupDef } from './levelgen';
+import { ENEMY_STATS, generateLevel, type Point, type EnemyDef, type PowerupDef } from './levelgen';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
-import { aim, clamp, makeBoss, updateBoss, type Boss, type HostileShot } from './boss';
+import { aim, clamp, fissure, makeBoss, updateBoss, type Boss, type HostileShot } from './boss';
 
 export interface Input {
   axis: -1 | 0 | 1;
@@ -46,6 +46,7 @@ export interface Input {
   dash: boolean;
   shoot: boolean;
   shootHeld: boolean;
+  lamp: boolean;
 }
 export interface Progress {
   level: number;
@@ -64,6 +65,7 @@ type Sound =
   | 'dash'
   | 'dashReady'
   | 'shoot'
+  | 'pistol'
   | 'flame'
   | 'missile'
   | 'explode'
@@ -103,7 +105,7 @@ export interface Plant extends Point {
 export interface Shot extends Point {
   vx: number;
   vy: number;
-  kind: 'bolt' | 'flame' | 'missile' | HostileShot;
+  kind: 'bolt' | 'pistol' | 'flame' | 'missile' | HostileShot;
   life?: number;
   hit?: Set<object>;
 }
@@ -151,8 +153,13 @@ const dt = STEP / 1000;
 const halfHeight = 18;
 const icicleHalfHeight = 20;
 const nextWave = (): IcicleWave => ({ type: 'waiting', remaining: 1100 });
-const start = { x: 92, y: FLOOR - halfHeight };
+const startX = 92;
+const drillRecovery = 1300;
 const near = (a: Point, b: Point, w: number, h: number) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
+const touches = (e: Enemy, target: Point, width: number, height: number) => {
+  const radius = ENEMY_STATS[e.type].radius;
+  return near(e, target, radius + width, radius + height);
+};
 const tick = (v: number) => Math.max(0, v - STEP);
 const sign = (v: number) => (v < 0 ? -1 : 1);
 
@@ -174,7 +181,8 @@ export class Run {
   private readonly surfaces = new Map<number, number[]>();
   private readonly fragileByX = new Map<number, FragileTile[]>();
   readonly player = {
-    ...start,
+    x: startX,
+    y: 0,
     vx: 0,
     vy: 0,
     facing: 1,
@@ -215,8 +223,9 @@ export class Run {
   lava = GAME_H + 10;
   combo = 0;
   chain = 0;
-  checkpoint = start.x;
-  private safe = start.x;
+  lamp = false;
+  checkpoint = startX;
+  private safe = startX;
   private dashHit = false;
   private queuedAction: { type: 'dash' | 'shoot'; untilMs: number } | null = null;
   private flameBossTick = 0;
@@ -228,6 +237,7 @@ export class Run {
     readonly layout = generateLevel(progress.level, progress.doubleJump, random),
   ) {
     this.theme = LEVELS[progress.level];
+    this.player.y = this.recoveryY(startX);
     this.bossType = this.theme.bossPool[Math.floor(random() * this.theme.bossPool.length)];
     for (const tile of this.layout.tiles) {
       if (tile.type === 'arena_wall' || tile.y > 12) continue;
@@ -254,7 +264,7 @@ export class Run {
     this.enemies = this.layout.enemies.map((e) => ({
       ...e,
       home: { x: e.x, y: e.y },
-      hp: e.type === 'grunt' ? 1 : 2,
+      hp: ENEMY_STATS[e.type].hp,
       next: 950,
       flash: 0,
       dir: -1,
@@ -354,6 +364,7 @@ export class Run {
       ['#a84636', '#ffd76b'],
       ['#3b89c9', '#d8ffff'],
       ['#2f804c', '#d2ff7a'],
+      ['#955049', '#ffd575'],
     ];
     return palettes[this.progress.level] ?? palettes[0];
   }
@@ -536,7 +547,7 @@ export class Run {
     p.chill = tick(p.chill);
     p.reload = tick(p.reload);
     p.muzzleFlashMs = tick(p.muzzleFlashMs);
-    p.spread = tick(p.spread);
+    if (!this.lamp) p.spread = tick(p.spread);
     if (hadSpread && !p.spread && p.weapon === 'rifle') this.syncWeapon();
   }
 
@@ -607,6 +618,10 @@ export class Run {
     if (p.y > GAME_H + 16) this.damage('pit');
   }
 
+  private recoveryY(x: number) {
+    return (x === startX ? this.layout.startFloor : FLOOR) - halfHeight;
+  }
+
   private damage(source: 'ice' | 'pit' | 'hit' | 'plant' | 'chew') {
     const p = this.player;
     const unblockable = source === 'pit' || source === 'chew';
@@ -636,7 +651,7 @@ export class Run {
     p.shield = 1000;
     if (source === 'pit') {
       p.x = this.safe;
-      p.y = FLOOR - halfHeight;
+      p.y = this.recoveryY(this.safe);
       p.vx = p.vy = p.dash = 0;
       p.grounded = true;
     }
@@ -660,7 +675,7 @@ export class Run {
     }
     Object.assign(this.player, {
       x: this.checkpoint,
-      y: FLOOR - halfHeight - (island ? 3 * TILE : 0),
+      y: this.recoveryY(this.checkpoint) - (island ? 3 * TILE : 0),
       hp: MAX_HP,
       vx: 0,
       vy: 0,
@@ -747,20 +762,28 @@ export class Run {
     const activePlants = this.plants
       .filter((pl) => pl.hp > 0 && (pl.state === 'emerging' || pl.state === 'open'))
       .map((pl) => ({ x: pl.x, y: FLOOR - 24 }));
-    const candidates: Point[] = this.boss ? [this.boss] : [...this.enemies, ...activePlants];
+    const candidates = this.boss ? [this.boss] : [...this.enemies, ...activePlants];
     const target = candidates
       .filter((e) => {
         const dx = (e.x - muzzle.x) * p.facing;
+        const wideAim = this.boss || ('type' in e && e.type === 'sentry');
         return (
           dx > 0 &&
           dx < 510 &&
           e.x > this.camera &&
           e.x < this.camera + GAME_W &&
-          Math.abs(e.y - muzzle.y) < (this.boss ? 154 + dx * 0.2 : 30 + dx * 0.218)
+          Math.abs(e.y - muzzle.y) < (wideAim ? 154 + dx * 0.2 : 30 + dx * 0.218)
         );
       })
       .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
     const angle = target ? aim(muzzle, target) : p.facing === 1 ? 0 : Math.PI;
+
+    if (this.lamp) {
+      this.shoot(muzzle, angle, 470, 'pistol');
+      p.reload = 310;
+      this.sounds.push('pistol');
+      return;
+    }
 
     if (p.weapon === 'missile' && p.missiles > 0) {
       this.shoot(muzzle, angle, MISSILE_SPEED, 'missile', 2400);
@@ -804,7 +827,7 @@ export class Run {
     this.burst(e, e.type === 'shooter' ? '#f659d2' : '#ff724e', 13);
     this.combo = Math.min(5, this.combo + 1);
     this.chain = 2400;
-    const points = (e.type === 'grunt' ? 100 : 200) * this.combo;
+    const points = ENEMY_STATS[e.type].points * this.combo;
     this.progress.score += points;
     this.progress.kills++;
     this.caption(e, '+' + points);
@@ -862,8 +885,9 @@ export class Run {
     }
 
     for (const e of this.enemies) {
-      if (e.hp > 0 && Math.hypot(e.x - pos.x, e.y - pos.y) <= MISSILE_BLAST_RADIUS + 16) {
-        this.hitEnemy(e, false, 99);
+      const reach = MISSILE_BLAST_RADIUS + ENEMY_STATS[e.type].radius + 1;
+      if (e.hp > 0 && Math.hypot(e.x - pos.x, e.y - pos.y) <= reach) {
+        this.hitEnemy(e, false, MISSILE_BOSS_DAMAGE);
       }
     }
     for (const pl of this.plants) {
@@ -995,6 +1019,22 @@ export class Run {
     }
   }
 
+  private enemyVolley(e: Enemy) {
+    this.sounds.push('bossShoot');
+    const angle = aim(e, this.player);
+    if (e.type === 'driller') {
+      this.shoot(e, 0, 295, 'fire');
+      this.shoot(e, Math.PI, 295, 'fire');
+      e.next = drillRecovery + 500;
+    } else if (e.type === 'sentry') {
+      for (const spread of [-0.34, 0, 0.34]) this.shoot(e, angle + spread, 215, 'plasma');
+      e.next = 1200;
+    } else {
+      this.shoot(e, angle, e.type === 'drone' ? 163 : 197, 'plasma');
+      e.next = (e.type === 'drone' ? 2350 : 1800) * this.theme.enemyShootMult;
+    }
+  }
+
   private updateEnemies() {
     const p = this.player;
     for (const e of this.enemies) {
@@ -1003,24 +1043,27 @@ export class Run {
       if (e.type === 'grunt') {
         e.x += e.dir * ENEMY_SPEED * this.theme.enemySpeedMult * dt;
         if (Math.abs(e.x - e.home.x) >= e.patrol) e.dir = sign(e.home.x - e.x);
+      } else if (e.type === 'driller' && e.next > drillRecovery) {
+        e.next -= STEP;
+        e.x = clamp(e.x + e.dir * 440 * dt, e.home.x - e.patrol, e.home.x + e.patrol);
       } else {
         e.dir = sign(p.x - e.x);
-        if (e.type === 'drone') {
+        if (e.type === 'driller') e.x += clamp(e.home.x - e.x, -155 * dt, 155 * dt);
+        if (e.type === 'drone' || e.type === 'sentry') {
           e.x = e.home.x + e.patrol * Math.sin(this.time * 0.0017 + e.home.x);
           e.y = e.home.y + Math.sin(this.time * 0.003 + e.home.x) * 30;
         }
         if (Math.abs(p.x - e.x) < 370 && e.x >= this.camera && e.x <= this.camera + GAME_W) {
           e.next -= STEP;
-          if (e.next <= 0) {
-            this.shoot(e, aim(e, p), e.type === 'drone' ? 163 : 197, 'plasma');
-            e.next = (e.type === 'drone' ? 2350 : 1800) * this.theme.enemyShootMult;
-            this.sounds.push('bossShoot');
-          }
+          if (e.next <= 0) this.enemyVolley(e);
         } else e.next = Math.max(540, e.next);
       }
-      if (near(e, p, 23, 28)) {
-        if (p.dash) this.hitEnemy(e, true);
-        else this.damage('hit');
+      if (touches(e, p, 8, 13)) {
+        if (!p.dash) this.damage('hit');
+        else if (!this.dashHit) {
+          this.hitEnemy(e, true);
+          if (e.hp > 0) this.dashHit = true;
+        }
       }
     }
   }
@@ -1099,7 +1142,7 @@ export class Run {
       const hitArenaWall = s.x >= this.layout.bossArenaX + GAME_W - TILE - 8;
       const hitFloor = s.y >= FLOOR - 4;
       const hitBoss = b && b.hp > 0 && near(b, s, b.rx + 10, b.ry + 8);
-      const hitEnemy = this.enemies.some((e) => e.hp > 0 && near(e, s, 24, 22));
+      const hitEnemy = this.enemies.some((e) => e.hp > 0 && touches(e, s, 9, 7));
       const hitPlant = this.plants.some(
         (pl) =>
           pl.hp > 0 &&
@@ -1122,7 +1165,7 @@ export class Run {
       return false;
     }
 
-    if (s.kind !== 'bolt' && s.kind !== 'flame') {
+    if (s.kind !== 'bolt' && s.kind !== 'pistol' && s.kind !== 'flame') {
       if (b?.hp === 0 || !near(s, this.player, 14, 19)) return true;
       this.damage(s.kind === 'ice' ? 'ice' : 'hit');
       return false;
@@ -1142,7 +1185,7 @@ export class Run {
         return false;
       }
       for (const e of this.enemies) {
-        if (e.hp > 0 && !s.hit!.has(e) && near(e, s, 26, 24)) {
+        if (e.hp > 0 && !s.hit!.has(e) && touches(e, s, 11, 9)) {
           s.hit!.add(e);
           this.hitEnemy(e, false);
         }
@@ -1171,7 +1214,7 @@ export class Run {
       this.sounds.push('bossHit');
       return false;
     }
-    const enemy = this.enemies.find((e) => e.hp > 0 && near(e, s, 20, 17));
+    const enemy = this.enemies.find((e) => e.hp > 0 && touches(e, s, 5, 2));
     if (enemy) {
       this.hitEnemy(enemy, false);
       return false;
@@ -1197,7 +1240,13 @@ export class Run {
     this.camera = clamp(this.camera + (this.player.x - 264 - this.camera) * 0.125, left, end);
   }
 
-  enterArena(type = this.bossType) {
+  practiceBoss(type = this.bossType) {
+    this.player.x = this.layout.bossArenaX + 110;
+    this.land(FLOOR, false);
+    return this.enterArena(type);
+  }
+
+  private enterArena(type = this.bossType) {
     const arena = this.layout.bossArenaX;
     this.checkpoint = arena + 110;
     this.boss = makeBoss(type, arena);
@@ -1230,11 +1279,20 @@ export class Run {
       () => {
         this.sounds.push('bossSlam');
         this.shake = 170;
-        this.burst(b, b.type === 'maw' ? '#84ff6a' : '#ffab53', 14);
+        if (b.type === 'titan') {
+          for (const side of [-1, 1]) {
+            this.burst({ x: b.x + side * fissure.fistOffset, y: FLOOR - 4 }, '#65ffef', 14);
+          }
+        } else this.burst(b, b.type === 'maw' ? '#84ff6a' : '#ffab53', 14);
       },
     );
     if (fired) this.sounds.push('bossShoot');
     if (b.strike.type === 'blast' && Math.abs(p.x - b.strike.x) < 46) this.damage('hit');
+    if (
+      b.strike.type === 'fissure' &&
+      Math.abs(p.x - b.strike.x) < fissure.halfWidth + 8 &&
+      p.y + halfHeight > FLOOR - fissure.height
+    ) this.damage('hit');
     if (near(b, p, b.rx + 7, b.ry + 12)) {
       if (p.dash && !this.dashHit) {
         b.hp = Math.max(0, b.hp - 3);
@@ -1265,6 +1323,7 @@ export class Run {
     }
     this.chain = tick(this.chain);
     if (!this.chain) this.combo = 0;
+    if (input.lamp && this.theme.hazard === 'darkness') this.lamp = !this.lamp;
     this.tickPlayerTimers();
     this.updateFragiles();
     if (this.trappedBy) {

@@ -44,6 +44,9 @@ export class SFX {
   shoot() {
     this._play(610, 0.09, 'triangle', 108, 0.14);
   }
+  pistol() {
+    this._play(870, 0.055, 'square', 190, 0.045);
+  }
   flame() {
     this._play(190, 0.07, 'sawtooth', 95, 0.075);
   }

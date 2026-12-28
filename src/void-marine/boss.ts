@@ -4,8 +4,11 @@ import type { Point } from './levelgen';
 
 export type HostileShot = 'plasma' | 'fire' | 'ice' | 'spore';
 export type Blast = (source: Point, angle: number, speed: number, kind: HostileShot) => void;
+export const fissure = { fistOffset: 84, speed: 250, halfWidth: 22, height: 64, windup: 900 };
 type Strike =
-  { type: 'ready'; remaining: number } | { type: 'target' | 'blast'; x: number; remaining: number };
+  | { type: 'ready'; remaining: number }
+  | { type: 'target' | 'blast'; x: number; remaining: number }
+  | { type: 'fissure'; x: number; dir: -1 | 1 };
 export interface IceWall {
   x: number;
   hp: number;
@@ -19,6 +22,7 @@ const sizes: Record<BossType, [number, number]> = {
   wyrm: [56, 28],
   overlord: [34, 43],
   maw: [44, 44],
+  titan: [62, 84],
 };
 
 export function makeBoss(type: BossType, arena: number) {
@@ -55,7 +59,9 @@ export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => voi
   const enraged = b.hp <= BOSS_HP[b.type] / 2;
 
   // Lock onto a position, not the player. After the tell they can run or dash clear.
-  if (b.type === 'overlord' || b.type === 'wyrm' || b.type === 'maw') {
+  if (b.strike.type === 'fissure') {
+    b.strike.x += b.strike.dir * fissure.speed * STEP / 1000;
+  } else if (b.type === 'overlord' || b.type === 'wyrm' || b.type === 'maw') {
     const strike = b.strike;
     strike.remaining -= STEP;
     if (strike.remaining <= 0) {
@@ -87,6 +93,14 @@ export function updateBoss(b: Boss, target: Point, shoot: Blast, slam: () => voi
   };
 
   switch (b.type) {
+    case 'titan':
+      if (attacking) {
+        const dir = target.x < b.x ? -1 : 1;
+        b.strike = { type: 'fissure', x: b.x + dir * fissure.fistOffset, dir };
+        b.next = enraged ? 2300 : 2850;
+        slam();
+      }
+      break;
     case 'mech':
       if (attacking) {
         fire(b.volleys % 3 === 0 ? 5 : enraged ? 3 : 1, 235);

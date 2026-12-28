@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { LEVELS, BOSS_NAMES, BOSS_HP, type BossType } from '../levels';
 
 describe('level definitions', () => {
-  it('has exactly 4 levels', () => {
-    expect(LEVELS).toHaveLength(4);
+  it('ends in the mines', () => {
+    expect(LEVELS[4].name).toBe('THE MINES of DEATH!!!!!!');
   });
 
   it('each level has a name and subtitle', () => {
@@ -40,8 +40,8 @@ describe('level definitions', () => {
     expect(LEVELS[3].powerupX).toBeNull();
   });
 
-  it('reserves lava for Lava Depths, icicles for Ice Citadel, and plants for Xeno Jungle', () => {
-    expect(LEVELS.map((level) => level.hazard)).toEqual([null, 'lava', 'icicles', 'plants']);
+  it('assigns each sector its own hazard', () => {
+    expect(LEVELS.map((level) => level.hazard)).toEqual([null, 'lava', 'icicles', 'plants', 'darkness']);
   });
 
   it('only level 3 is slippery', () => {
@@ -60,11 +60,12 @@ describe('level definitions', () => {
 });
 
 describe('boss definitions', () => {
-  const allBossTypes: BossType[] = ['mech', 'brute', 'drone', 'wyrm', 'overlord', 'maw'];
+  const allBossTypes = Object.keys(BOSS_NAMES) as BossType[];
 
-  it('has 6 boss types', () => {
-    expect(Object.keys(BOSS_NAMES)).toHaveLength(6);
-    expect(Object.keys(BOSS_HP)).toHaveLength(6);
+  it('reserves the Geode Titan for the mines', () => {
+    expect(LEVELS.filter((l) => l.bossPool.includes('titan')).map((l) => l.name))
+      .toEqual(['THE MINES of DEATH!!!!!!']);
+    expect(LEVELS[4].bossPool).toEqual(['titan']);
   });
 
   it('every boss type appears in at least one level', () => {

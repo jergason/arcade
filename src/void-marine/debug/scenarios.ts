@@ -103,6 +103,7 @@ function roomLayout(room: Room): LevelData {
     room.layout();
   const columns = GAME_W / TILE;
   return {
+    startFloor: FLOOR,
     bossArenaX: 0,
     tiles: [
       ...span('ground', 0, FLOOR / TILE, columns),
@@ -123,8 +124,7 @@ export function createScenario(setup: Setup) {
   const layout = setup.kind === 'room' ? roomLayout(setup.encounter) : undefined;
   const run = new Run(progress, randomSequence(93), layout);
   if (setup.kind === 'boss') {
-    run.player.x = run.layout.bossArenaX + 110;
-    const boss = run.enterArena(setup.encounter.id);
+    const boss = run.practiceBoss(setup.encounter.id);
     if (setup.enraged) boss.hp /= 2;
   }
   if (setup.weapon !== 'rifle') run.equip(setup.weapon);

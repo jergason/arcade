@@ -42,6 +42,8 @@ export function randomSequence(seed: number) {
 
 // Five by seven bitmap alphabet. Each number is one column, low bit at the top.
 const charset: Record<string, number[]> = {
+  o: [56, 68, 68, 68, 56],
+  f: [8, 126, 9, 1, 2],
   A: [126, 9, 9, 9, 126],
   B: [127, 73, 73, 73, 54],
   C: [62, 65, 65, 65, 34],

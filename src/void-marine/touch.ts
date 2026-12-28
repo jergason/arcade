@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { Input } from './run';
 
-const controls = ['left', 'right', 'jump', 'dash', 'shoot'] as const;
+const controls = ['left', 'right', 'jump', 'dash', 'lamp', 'shoot'] as const;
 type Control = (typeof controls)[number];
 const bindings: Partial<Record<string, Control>> = {
   ArrowLeft: 'left',
@@ -14,6 +14,7 @@ const bindings: Partial<Record<string, Control>> = {
   ShiftLeft: 'dash',
   ShiftRight: 'dash',
   KeyX: 'dash',
+  KeyE: 'lamp',
 };
 
 // Track each physical key or finger separately, in press order.
@@ -100,6 +101,7 @@ export function readInput(): Input {
     shoot: pressed.has('shoot'),
     shootHeld: actions.includes('shoot'),
     dash: pressed.has('dash'),
+    lamp: pressed.has('lamp'),
   };
   pressed.clear();
   return input;

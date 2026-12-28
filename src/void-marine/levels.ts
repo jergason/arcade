@@ -1,5 +1,5 @@
-export type BossType = 'mech' | 'brute' | 'drone' | 'wyrm' | 'overlord' | 'maw';
-export type HazardType = 'lava' | 'icicles' | 'plants' | null;
+export type BossType = 'mech' | 'brute' | 'drone' | 'wyrm' | 'overlord' | 'maw' | 'titan';
+export type HazardType = 'lava' | 'icicles' | 'plants' | 'darkness' | null;
 
 export interface LevelDef {
   name: string;
@@ -58,6 +58,17 @@ export const LEVELS: LevelDef[] = [
     levelWidth: 140,
     powerupX: null,
   },
+  {
+    name: 'THE MINES of DEATH!!!!!!',
+    subtitle: 'LIGHTS OUT',
+    enemySpeedMult: 1.2,
+    enemyShootMult: 0.8,
+    slippery: false,
+    hazard: 'darkness',
+    bossPool: ['titan'],
+    levelWidth: 140,
+    powerupX: null,
+  },
 ];
 
 export const BOSS_NAMES: Record<BossType, string> = {
@@ -67,6 +78,7 @@ export const BOSS_NAMES: Record<BossType, string> = {
   wyrm: 'MAGMA WYRM',
   overlord: 'CRYO OVERLORD',
   maw: 'VENOM MAW',
+  titan: 'GEODE TITAN',
 };
 
 export const BOSS_HP: Record<BossType, number> = {
@@ -76,4 +88,5 @@ export const BOSS_HP: Record<BossType, number> = {
   wyrm: 40,
   overlord: 48,
   maw: 44,
+  titan: 50,
 };

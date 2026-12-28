@@ -14,6 +14,9 @@ import {
   TILE,
 } from './constants';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
+import { ENEMY_STATS, isMiniBoss } from './levelgen';
+import { mineLighting, mineScenery } from './mine';
+import { drawFissure, drawFists } from './titan';
 import { clamp } from './boss';
 import { layer, polygon, print, rect, type Paint } from './pixels';
 import { scenery } from './scenery';
@@ -30,6 +33,7 @@ const metal = [
   ['#2d1635', '#662745', '#a54644', '#ed9156', '#ffd76b'],
   ['#11234f', '#265796', '#538dc7', '#abddff', '#ebffff'],
   ['#0e2420', '#1d4c3b', '#337d51', '#7dd368', '#d2ff7a'],
+  ['#271c34', '#583044', '#9d5747', '#dc8847', '#ffd575'],
 ];
 
 function terrain(level: number) {
@@ -131,6 +135,8 @@ function drawIcicles(c: Paint, run: Run, sprite: HTMLCanvasElement, warningTime:
   }
 }
 
+const touchControls = window.matchMedia('(pointer: coarse), (hover: none)');
+
 function hud(c: Paint, run: Run) {
   const { player: p, progress, boss: b } = run;
   const dark = '#0c0b24ed';
@@ -155,7 +161,9 @@ function hud(c: Paint, run: Run) {
   rect(c, p.cooldown ? '#8181b5' : mint, 56, 41, 123 * (1 - p.cooldown / DASH_COOLDOWN), 7);
 
   const bar = b ? b.hp / BOSS_HP[b.type] : run.player.x / run.sectorWidth;
-  panel(252, 296);
+  const mines = run.theme.hazard === 'darkness';
+  if (mines && !b) panel(210, 380);
+  else panel(252, 296);
   print(
     c,
     b ? BOSS_NAMES[b.type] : '0' + (progress.level + 1) + '  ' + run.theme.name,
@@ -179,7 +187,7 @@ function hud(c: Paint, run: Run) {
   }
   const hasFlame = p.flameFuel > 0;
   const hasMissile = p.missiles > 0;
-  if (p.spread || progress.doubleJump || hasFlame || hasMissile) {
+  if (mines || p.spread || progress.doubleJump || hasFlame || hasMissile) {
     let x = 12;
     const tag = (text: string, color: string, extraW = 0) => {
       const w = text.length * 12 + 18 + extraW;
@@ -190,6 +198,19 @@ function hud(c: Paint, run: Run) {
       return startX;
     };
     if (progress.doubleJump) tag('JUMP X2', mint);
+    if (mines) {
+      if (touchControls.matches) tag(run.lamp ? 'LAMP ON' : 'LAMP OFF', gold);
+      else {
+        const keyX = x + 6;
+        tag(run.lamp ? '  LOWER LAMP' : '  RAISE LAMP', gold);
+        rect(c, gold, keyX, 68, 18, 18);
+        print(c, 'E', keyX + 4, 70, ink);
+      }
+      if (run.lamp) {
+        tag('PISTOL', white);
+        return;
+      }
+    }
     if (p.weapon === 'flamethrower' && hasFlame) {
       const bx = tag('FLAME', '#ff9b4a', 72);
       rect(c, '#383360', bx, 72, 64, 10);
@@ -237,7 +258,9 @@ function overlay(c: Paint, run: Run, paused: boolean) {
 }
 
 export function renderer(run: Run, { menus = true } = {}) {
-  const sky = scenery(run.progress.level);
+  const mines = run.theme.hazard === 'darkness';
+  const sky = mines ? mineScenery() : scenery(run.progress.level);
+  const shadows = mines ? mineLighting(run) : null;
   const sprites = createTextures();
   const tiles = terrain(run.progress.level);
   const glow = metal[run.progress.level][4];
@@ -451,12 +474,13 @@ export function renderer(run: Run, { menus = true } = {}) {
       if (e.x < camera - 30 || e.x > camera + 830) continue;
       const walk = e.type === 'grunt' ? Math.sin(t * 0.018) * 2 : 0;
       drawSprite(c, sprites.enemies[e.type][effectsEnabled && e.flash ? 1 : 0], e.x, e.y + walk, e.dir);
-      if (e.next < 390) warning(c, e.x, e.y - 40, warningTime);
+      if (e.next < 390 && !isMiniBoss(e.type)) warning(c, e.x, e.y - 40, warningTime);
     }
     drawIcicles(c, run, sprites.icicle, warningTime);
     if (b && b.hp) {
       const strike = b.strike;
-      if (strike.type !== 'ready') {
+      if (strike.type === 'fissure') drawFissure(c, b);
+      else if (strike.type !== 'ready') {
         const cold = b.type === 'overlord';
         const vine = b.type === 'maw';
         const warningColor = cold ? '#74cef9' : vine ? '#6eff63' : '#ff8364';
@@ -480,14 +504,16 @@ export function renderer(run: Run, { menus = true } = {}) {
           }
         }
       }
+      const hit = effectsEnabled && b.flash ? 1 : 0;
       drawSprite(
         c,
-        sprites.bosses[b.type][effectsEnabled && b.flash ? 1 : 0],
+        sprites.bosses[b.type][hit],
         b.x,
         b.y,
         b.type === 'wyrm' && p.x > b.x ? -1 : 1,
         4,
       );
+      if (b.type === 'titan') drawFists(c, b, sprites.titanFist[hit]);
       if (b.next < 395) warning(c, b.x, b.y - b.ry - 24, warningTime);
       for (const wall of b.walls) {
         for (let j = 0; j < 3; j++) {
@@ -501,15 +527,17 @@ export function renderer(run: Run, { menus = true } = {}) {
     }
     if (run.phase.type !== 'lost' && run.phase.type !== 'respawning' && !run.trappedBy) {
       const frame = !p.grounded ? 4 : Math.abs(p.vx) > 20 ? Math.floor(t / 84) % 4 : 0;
+      const player = (run.lamp ? sprites.pistol : sprites.player)[frame];
       if (p.dash) {
         for (let i = 1; i <= 4; i++) {
           c.globalAlpha = 0.54 - i * 0.1;
-          drawSprite(c, sprites.player[frame], p.x - 15 * i * p.facing, p.y, p.facing);
+          drawSprite(c, player, p.x - 15 * i * p.facing, p.y, p.facing);
         }
       }
       const shieldAlpha = effectsEnabled ? (t % 125 < 54 ? 0.42 : 1) : 0.7;
       c.globalAlpha = p.shield ? shieldAlpha : 1;
-      drawSprite(c, sprites.player[frame], p.x, p.y - 1, p.facing);
+      drawSprite(c, player, p.x, p.y - 1, p.facing);
+      if (run.lamp) drawSprite(c, sprites.lamp, p.x - p.facing * 17, p.y - 16, p.facing);
       c.globalAlpha = 1;
       if (p.chill) rect(c, '#75dbff66', p.x - 16, p.y - 19, 32, 36);
       if (!p.dash && (p.cooldown || p.dashReadyMs)) {
@@ -521,7 +549,7 @@ export function renderer(run: Run, { menus = true } = {}) {
           for (const side of [-1, 1]) rect(c, mint, p.x + side * 13 - 1, y, 2, 6);
         }
       }
-      if (effectsEnabled && p.muzzleFlashMs) {
+      if (effectsEnabled && p.muzzleFlashMs && !run.lamp) {
         rect(c, gold, p.x + p.facing * 28 - 4, p.y - 11, 8, 16);
         rect(c, white, p.x + p.facing * 29 - 8, p.y - 6, 16, 6);
       }
@@ -530,6 +558,9 @@ export function renderer(run: Run, { menus = true } = {}) {
       if (s.kind === 'bolt') {
         rect(c, '#09ccc0', s.x - 9, s.y - 3, 18, 6);
         rect(c, '#ecffcf', s.x - 6, s.y - 2, 12, 4);
+      } else if (s.kind === 'pistol') {
+        rect(c, '#ff973a', s.x - 4, s.y - 2, 8, 4);
+        rect(c, '#fff4b0', s.x - 2, s.y - 1, 5, 2);
       } else if (s.kind === 'flame') {
         const ratio = clamp((s.life ?? 0) / FLAME_LIFE, 0, 1);
         const r = Math.round(6 + (1 - ratio) * 10);
@@ -594,6 +625,18 @@ export function renderer(run: Run, { menus = true } = {}) {
     for (const pr of run.particles) {
       const size = pr.time > 130 ? 5 : 3;
       rect(c, pr.color, pr.x, pr.y, size, size);
+    }
+    if (shadows) {
+      shadows(c, camera);
+      for (const e of run.enemies) {
+        if (!isMiniBoss(e.type)) continue;
+        if (e.x < camera || e.x > camera + GAME_W) continue;
+        const y = e.y - 38;
+        rect(c, ink, e.x - 34, y, 68, 8);
+        rect(c, '#ff5664', e.x - 32, y + 2, 64 * e.hp / ENEMY_STATS[e.type].hp, 4);
+        print(c, e.type.toUpperCase(), e.x, y - 10, '#ffa595', 1, 'center');
+        if (e.next < 390) warning(c, e.x + e.dir * 44, y - 8, warningTime);
+      }
     }
     for (const cap of run.captions) {
       c.globalAlpha = Math.min(1, cap.time / 200);

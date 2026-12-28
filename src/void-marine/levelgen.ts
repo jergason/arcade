@@ -2,7 +2,15 @@ import { FLOOR, GAME_W, TILE } from './constants';
 import { LEVELS } from './levels';
 
 export type TileType = 'ground' | 'platform' | 'fragile' | 'arena_wall';
-export type EnemyType = 'grunt' | 'shooter' | 'drone';
+export const ENEMY_STATS = {
+  grunt: { hp: 1, points: 100, radius: 15 },
+  shooter: { hp: 2, points: 200, radius: 15 },
+  drone: { hp: 2, points: 200, radius: 15 },
+  driller: { hp: 18, points: 800, radius: 24 },
+  sentry: { hp: 14, points: 800, radius: 24 },
+} as const;
+export type EnemyType = keyof typeof ENEMY_STATS;
+export const isMiniBoss = (type: EnemyType) => type === 'driller' || type === 'sentry';
 export type Loot = 'crystal' | 'spread' | 'flamethrower' | 'missile' | 'repair' | 'double_jump';
 export interface Point {
   x: number;
@@ -21,6 +29,7 @@ export interface PowerupDef extends Point {
 }
 
 export interface LevelData {
+  startFloor: number;
   tiles: TileDef[];
   enemies: EnemyDef[];
   plants: Point[];
@@ -30,12 +39,19 @@ export interface LevelData {
   bossArenaX: number;
 }
 
+const shelves = [6, 8, 10];
+const shelfWidth = 6;
+export const mineDarkness = (x: number) =>
+  Math.max(0, Math.min(1, (x / (shelfWidth * TILE) - 1) / (shelves.length - 1)));
+
 // Tile coordinates for terrain, pixels for actor centers. Each section keeps a
 // runway on either side of its gap and a reachable first step to the high route.
 export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random = Math.random): LevelData {
   const level = LEVELS[levelIdx];
   const width = level.levelWidth;
+  const mines = level.hazard === 'darkness';
   const data: LevelData = {
+    startFloor: mines ? shelves[0] * TILE : FLOOR,
     tiles: [],
     enemies: [],
     plants: [],
@@ -55,7 +71,7 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
     }
   };
   const enemy = (type: EnemyType, x: number, y: number, patrol = 0) =>
-    data.enemies.push({ type, x: center(x), y: y * TILE - 15, patrol: patrol * TILE });
+    data.enemies.push({ type, x: center(x), y: y * TILE - ENEMY_STATS[type].radius, patrol: patrol * TILE });
   const item = (type: Loot, x: number, y: number) => data.loot.push({ type, x: center(x), y: y * TILE - 24 });
   const weapon = (section: number, last = false): Loot => {
     if (levelIdx === 0 && section === 0) return 'spread';
@@ -71,6 +87,23 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
     const first = section === 0;
     const last = start + 40 > width;
     if (section > 0 && section % 2 === 0) data.checkpoints.push(center(start + 3));
+
+    if (mines && first) {
+      shelves.forEach((row, i) => {
+        ledge(i * shelfWidth, row, shelfWidth);
+        item('crystal', i * shelfWidth + 4, row);
+      });
+      continue;
+    }
+    if (mines && (section === 2 || section === 4)) {
+      ledge(start + 5, 9, 4);
+      ledge(start + 13, 9, 4, true);
+      item(section === 2 ? 'spread' : 'missile', start + 6, 9);
+      item('repair', start + 18, 12);
+      if (section === 2) enemy('driller', start + 13, 12, 6);
+      else enemy('sentry', start + 13, 8, 3);
+      continue;
+    }
 
     // Alternate a chasing pack and a broken upper walkway with the longer
     // shots across the pits. The jump upgrade's approach stays unobstructed.

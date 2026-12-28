@@ -14,6 +14,7 @@ const loadout = select('loadout');
 const speed = select('speed');
 const half = document.querySelector<HTMLInputElement>('#rage input')!;
 const pickups = byId('pickups') as HTMLFieldSetElement;
+const lamp = byId('btn-lamp');
 const screen = document.querySelector('canvas')!.getContext('2d')!;
 screen.imageSmoothingEnabled = false;
 
@@ -67,14 +68,14 @@ function paint() {
   display('playback', done ? 'Replay' : mode === 'Playing' ? 'Pause' : 'Play');
   (byId('step') as HTMLButtonElement).disabled = done;
   pickups.disabled = done;
-  display(
-    'weapon',
+  const mainWeapon =
     p.weapon === 'flamethrower'
       ? 'Flame ' + p.flameFuel + '%'
       : p.weapon === 'rifle' && p.spread > 0
         ? 'Triple ' + (p.spread / 1000).toFixed(2) + 's'
-        : weapons[p.weapon],
-  );
+        : weapons[p.weapon];
+  display('weapon', run.lamp ? 'Pistol' : mainWeapon);
+  lamp.setAttribute('aria-pressed', String(run.lamp));
   display('reload', ms(p.reload));
   display('dash', ms(p.cooldown));
   display('target-label', label);
@@ -94,6 +95,7 @@ function reset() {
   display('hint', setup.encounter.hint);
   history.replaceState(null, '', '?' + params);
   run = createScenario(setup);
+  lamp.hidden = run.theme.hazard !== 'darkness';
   draw = renderer(run, { menus: false });
   elapsed = 0;
   mode = 'Ready';

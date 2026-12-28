@@ -243,6 +243,11 @@ main.expanded {
   #btn-jump {
     color: #75fbe4;
   }
+  #btn-lamp[aria-pressed='true'] {
+    background: #ffcf6c;
+    color: #241729;
+    border-color: #fff0ad;
+  }
   #btn-shoot {
     color: #ffcf6c;
   }
@@ -261,6 +266,9 @@ main.expanded {
   .expanded #touch-controls button {
     width: min(16vw, 64px);
     font-size: 12px;
+  }
+  .expanded #touch-controls:has(#btn-lamp:not([hidden])) button {
+    width: min(15vw, 64px);
   }
   .expanded .actions {
     gap: 4px;
@@ -298,5 +306,8 @@ main.expanded {
   }
   .expanded header {
     bottom: 10px;
+  }
+  .expanded #touch-controls:has(#btn-lamp:not([hidden])) button {
+    width: min(11vw, 64px);
   }
 }

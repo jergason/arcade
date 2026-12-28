@@ -21,11 +21,12 @@ import {
   feel,
 } from '../constants';
 import { BOSS_HP, LEVELS, type BossType } from '../levels';
+import { mineDarkness } from '../levelgen';
 import { randomSequence } from '../pixels';
 import { Run, newRun, type Input } from '../run';
 import { movementAxis } from '../touch';
 
-const idle: Input = { axis: 0, held: false, jump: false, shoot: false, shootHeld: false, dash: false };
+const idle: Input = { axis: 0, held: false, jump: false, shoot: false, shootHeld: false, dash: false, lamp: false };
 function advance(run: Run, frames: number, input: Partial<Input> = {}) {
   for (let i = 0; i < frames; i++) run.step({ ...idle, ...input });
 }
@@ -410,6 +411,37 @@ describe('boss encounters', () => {
     expect(run.boss!.strike).toMatchObject({ type: 'blast', x });
     expect(run.player.x).toBeGreaterThan(x + 100);
   });
+
+  function waitForSlam(x: number) {
+    const run = fresh(4);
+    run.practiceBoss();
+    run.player.x = run.camera + x;
+    for (let i = 0; i < 120 && !run.sounds.includes('bossSlam'); i++) advance(run, 1);
+    expect(run.sounds).toContain('bossSlam');
+    expect(run.player.hp).toBe(MAX_HP);
+    return run;
+  }
+
+  it.each([110, 740])('sends a ground wave toward a marine at x=%i after the fists hit', (x) => {
+    const run = waitForSlam(x);
+    advance(run, 15);
+    expect(run.player.hp).toBe(MAX_HP);
+    advance(run, 85);
+    expect(run.player.hp).toBe(MAX_HP - 1);
+    expect(run.shots).toHaveLength(0);
+  });
+
+  it('clears the active crystal with a single jump and lands safely on its trail', () => {
+    const run = waitForSlam(110);
+    run.progress.doubleJump = false;
+    advance(run, 58);
+    advance(run, 1, { jump: true, held: true });
+    advance(run, 52, { held: true });
+    expect(run.player.grounded).toBe(true);
+    expect(run.player.hp).toBe(MAX_HP);
+    advance(run, 155);
+    expect(run.player.hp).toBe(MAX_HP - 1);
+  });
 });
 
 describe('Xeno Jungle alien plants', () => {
@@ -635,5 +667,91 @@ describe('fragile platforms', () => {
     expect(run.sounds).toContain('tileBreak');
     expect(run.debris.length).toBeGreaterThanOrEqual(4);
     expect(run.player.vy).toBeLessThan(0);
+  });
+});
+
+describe('the mines', () => {
+  it('walks down from daylight to the cave floor and respawns on the starting shelf', () => {
+    const run = fresh(4);
+    const p = run.player;
+    expect(p.y).toBe(6 * TILE - 18);
+    expect(mineDarkness(p.x)).toBe(0);
+    advance(run, 60, { axis: 1 });
+    expect(p.y).toBe(8 * TILE - 18);
+    expect(mineDarkness(p.x)).toBeGreaterThan(0);
+    expect(mineDarkness(p.x)).toBeLessThan(1);
+    advance(run, 90, { axis: 1 });
+    expect(p.y).toBe(FLOOR - 18);
+    expect(mineDarkness(p.x)).toBe(1);
+    p.hp = 1;
+    p.y = GAME_H + 20;
+    advance(run, 60);
+    expect(p.y).toBe(6 * TILE - 18);
+    expect(p.grounded).toBe(true);
+  });
+
+  it('uses a slow single pistol round with the lamp raised, preserving the equipped missile', () => {
+    const run = fresh(4);
+    const p = run.player;
+    run.items = [{ type: 'missile', x: p.x, y: p.y }];
+    advance(run, 1, { lamp: true, shoot: true });
+    advance(run, 12, { shootHeld: true });
+    expect(run.lamp).toBe(true);
+    expect(run.shots.map((s) => s.kind)).toEqual(['pistol']);
+    expect(p.missiles).toBe(1);
+    advance(run, 10);
+    advance(run, 1, { lamp: true, shoot: true });
+    expect(run.lamp).toBe(false);
+    expect(run.shots.some((s) => s.kind === 'missile')).toBe(true);
+    expect(p.missiles).toBe(0);
+  });
+
+  it('ignores the lamp control outside the mines', () => {
+    const station = fresh();
+    advance(station, 1, { lamp: true, shoot: true });
+    expect(station.shots[0].kind).toBe('bolt');
+  });
+
+  it.each(['spread', 'flamethrower'] as const)('saves the %s pickup for when the lamp goes down', (type) => {
+    const run = fresh(4);
+    run.items = [{ type, x: run.player.x, y: run.player.y }];
+    advance(run, 1, { lamp: true, shoot: true });
+    const { spread, flameFuel } = run.player;
+    advance(run, 24, { shootHeld: true });
+    expect(run.shots.map((s) => s.kind)).toEqual(['pistol', 'pistol']);
+    expect(run.player.spread).toBe(spread);
+    expect(run.player.flameFuel).toBe(flameFuel);
+    advance(run, 20);
+    advance(run, 1, { lamp: true, shoot: true });
+    const fired = run.shots.filter((s) => s.kind !== 'pistol').map((s) => s.kind);
+    expect(fired).toEqual(type === 'spread' ? ['bolt', 'bolt', 'bolt'] : ['flame']);
+  });
+
+  it.each([
+    ['driller', 2],
+    ['sentry', 3],
+  ] as const)('survives and defeats a %s without ending the sector', (type, count) => {
+    const run = fresh(4);
+    const enemy = run.enemies.find((e) => e.type === type)!;
+    run.enemies = [enemy];
+    run.player.x = enemy.x - 240;
+    run.player.y = FLOOR - 18;
+    run.camera = run.player.x - 264;
+    for (let frame = 0; frame < 120 && run.shots.length === 0; frame++) advance(run, 1);
+    expect(run.shots).toHaveLength(count);
+    const hp = enemy.hp;
+    advance(run, 1, { lamp: true, shoot: true });
+    advance(run, 36);
+    expect(enemy.hp).toBe(hp - 1);
+    expect(enemy.hp).toBeGreaterThan(1);
+    advance(run, 1, { lamp: true });
+    for (let frame = 0; frame < 300 && run.enemies.length; frame++) {
+      advance(run, 1, { shootHeld: true });
+    }
+    expect(run.enemies).toHaveLength(0);
+    expect(run.progress.kills).toBe(1);
+    expect(run.progress.score).toBeGreaterThanOrEqual(800);
+    expect(run.phase.type).toBe('playing');
+    expect(run.boss).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { scenery, sparkle } from './scenery';
 import { titleMarine } from './portrait';
 import { sceneKeys } from './touch';
 import { newRun } from './run';
+import { LEVELS } from './levels';
 import { sfx } from './sfx';
 import { announce, bestScore, button, primary, setButton, surface } from './ui';
 
@@ -188,7 +189,7 @@ export class TitleScene extends Phaser.Scene {
       )
         return;
       if (e.code === 'Space' || e.code === 'Enter') start();
-      if (import.meta.env.DEV && /^[1-4]$/.test(e.key)) start(Number(e.key) - 1, true);
+      if (import.meta.env.DEV && LEVELS[Number(e.key) - 1]) start(Number(e.key) - 1, true);
     });
     this.update = (time: number) => {
       background(c, 0, time);

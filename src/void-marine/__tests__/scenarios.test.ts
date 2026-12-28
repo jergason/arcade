@@ -9,7 +9,7 @@ const scenario = (scene: string, weapon = 'rifle', hp = 'full') =>
 
 function advance(run: Run, ticks: number, input: Partial<Input> = {}) {
   for (let i = 0; i < ticks; i++)
-    run.step({ axis: 0, jump: false, held: false, shoot: false, shootHeld: false, dash: false, ...input });
+    run.step({ axis: 0, jump: false, held: false, shoot: false, shootHeld: false, dash: false, lamp: false, ...input });
 }
 
 describe('combat lab', () => {
@@ -30,6 +30,7 @@ describe('combat lab', () => {
       expect(half.player).toMatchObject({ weapon: 'missile', missiles: 1, airJump: true });
       expect(half.camera).toBe(half.layout.bossArenaX);
       expect(half.player.x).toBe(half.camera + 110);
+      expect(half.player.y).toBe(FLOOR - 18);
       expect(half.items).toHaveLength(0);
       advance(half, 1);
       expect(half.boss!.age).toBeGreaterThan(0);

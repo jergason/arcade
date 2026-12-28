@@ -15,6 +15,11 @@ export class GameScene extends Phaser.Scene {
     const c = surface(this);
     const run = new Run(data.progress);
     const draw = renderer(run);
+    const inMines = run.theme.hazard === 'darkness';
+    const lamp = document.getElementById('btn-lamp')!;
+    const hint = document.getElementById('lamp-hint')!;
+    hint.hidden = lamp.hidden = !inMines;
+    lamp.setAttribute('aria-pressed', 'false');
     let elapsed = 0;
     let paused = false;
     let practice = data.practice;
@@ -71,6 +76,7 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, blur);
       pause.onclick = primary.onclick = secondary.onclick = null;
       pause.hidden = primary.hidden = secondary.hidden = true;
+      hint.hidden = lamp.hidden = true;
       resetControls();
     });
     sceneKeys(this, (e: KeyboardEvent) => {
@@ -82,21 +88,25 @@ export class GameScene extends Phaser.Scene {
       if (import.meta.env.DEV && e.code === 'KeyB' && !paused && !run.boss && run.phase.type === 'playing') {
         practice = true;
         run.progress.doubleJump = true;
-        run.player.x = run.layout.bossArenaX + 110;
-        run.enterArena();
+        run.practiceBoss();
       }
     });
     syncButtons();
     this.update = (_time: number, delta: number) => {
       if (paused || finished()) return;
       elapsed += Math.min(100, delta);
+      const lampWasUp = run.lamp;
       while (elapsed >= STEP && !finished()) {
         run.step(readInput());
         for (const sound of run.sounds) sfx[sound]();
         elapsed -= STEP;
       }
+      if (lampWasUp !== run.lamp) {
+        lamp.setAttribute('aria-pressed', String(run.lamp));
+        announce(run.lamp ? 'Lamp raised. Pistol only.' : 'Lamp lowered. Main weapon ready.');
+      }
       const beat = Math.floor(run.time / 125);
-      if (lastBeat !== beat && run.phase.type === 'playing') {
+      if (!inMines && lastBeat !== beat && run.phase.type === 'playing') {
         sfx.beat(beat, run.progress.level, !!run.boss);
         lastBeat = beat;
       }
