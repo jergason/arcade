@@ -13,11 +13,11 @@ Pixel-art run-and-gun built with Phaser 3 and TypeScript. Run `pnpm dev` and vis
 
 ## Combat lab
 
-Run `pnpm dev` and open `/void-marine/debug/`. Pick a room or a boss and a starting weapon. Changing setup resets to tick zero. Move, fire or press P to start. P pauses, period steps one 60 Hz tick with the current input, and R resets. Use **Give pickup** to switch weapons mid-fight without resetting timers or spent fuel.
+Run `pnpm dev` and open `/void-marine/debug/`. Pick a room, boss or mini-boss and a starting weapon. Changing setup resets to tick zero. Move, fire or press P to start. P pauses, period steps one 60 Hz tick with the current input, and R resets. Use **Give pickup** to switch weapons mid-fight without resetting timers or spent fuel.
 
 For example, open `/void-marine/debug/?scene=mech&weapon=flamethrower&hp=half`. Fire briefly, give yourself a missile and fire again. The rifle should stay stowed, the remaining fuel should return and the boss should drop from 18 HP to 9. **Copy setup link** shares the starting conditions only.
 
-The lab uses the same `Run.step`, input and renderer as the game. Its standalone HTML page skips campaign progression and score saving and is excluded from the production build. Add focused rooms in `debug/scenarios.ts`. Bosses come from `LEVELS`. Use the same `createScenario` factory in `__tests__/scenarios.test.ts` to turn a manual reproduction into a regression test.
+The lab uses the same `Run.step`, input and renderer as the game. Its standalone HTML page skips campaign progression and score saving and is excluded from the production build. Add focused rooms in `debug/scenarios.ts`. The lab automatically lists each boss and mini-boss once from `LEVELS`, using the first sector where it appears. Try `?scene=titan`, `?scene=driller` or `?scene=sentry&hp=half`. Use the same `createScenario` factory in `__tests__/scenarios.test.ts` to turn a manual reproduction into a regression test.
 
 ## Architecture
 

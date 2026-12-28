@@ -1,6 +1,12 @@
 export type BossType = 'mech' | 'brute' | 'drone' | 'wyrm' | 'overlord' | 'maw' | 'titan';
 export type HazardType = 'lava' | 'icicles' | 'plants' | 'darkness' | null;
 
+export const MINI_BOSSES = {
+  driller: { hp: 18, points: 800, radius: 24, row: 12, patrolTiles: 6 },
+  sentry: { hp: 14, points: 800, radius: 24, row: 8, patrolTiles: 3 },
+} as const;
+export type MiniBossType = keyof typeof MINI_BOSSES;
+
 export interface LevelDef {
   name: string;
   subtitle: string;
@@ -9,6 +15,7 @@ export interface LevelDef {
   slippery: boolean;
   hazard: HazardType;
   bossPool: BossType[];
+  miniBosses?: { section: number; type: MiniBossType; pickup: 'spread' | 'missile' }[];
   levelWidth: number;
   powerupX: number | null;
 }
@@ -66,6 +73,10 @@ export const LEVELS: LevelDef[] = [
     slippery: false,
     hazard: 'darkness',
     bossPool: ['titan'],
+    miniBosses: [
+      { section: 2, type: 'driller', pickup: 'spread' },
+      { section: 4, type: 'sentry', pickup: 'missile' },
+    ],
     levelWidth: 140,
     powerupX: null,
   },

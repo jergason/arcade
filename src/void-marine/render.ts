@@ -259,7 +259,7 @@ function overlay(c: Paint, run: Run, paused: boolean) {
 
 export function renderer(run: Run, { menus = true } = {}) {
   const mines = run.theme.hazard === 'darkness';
-  const sky = mines ? mineScenery() : scenery(run.progress.level);
+  const sky = mines ? mineScenery(run) : scenery(run.progress.level);
   const shadows = mines ? mineLighting(run) : null;
   const sprites = createTextures();
   const tiles = terrain(run.progress.level);

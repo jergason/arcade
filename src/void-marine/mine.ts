@@ -107,8 +107,8 @@ function supports(c: Paint) {
   }
 }
 
-export function mineScenery() {
-  const entrance = layer(246, 225, minehead);
+export function mineScenery(run: Run) {
+  const entrance = run.layout.startFloor < FLOOR ? layer(246, 225, minehead) : null;
   const rock = layer(400, 225, tunnel);
   const beams = layer(400, 225, supports);
   return (c: Paint, camera: number, time: number) => {
@@ -119,7 +119,7 @@ export function mineScenery() {
       c.drawImage(img, -offset, 0);
       c.drawImage(img, 400 - offset, 0);
     }
-    c.drawImage(entrance, -Math.round(camera / 2), 0);
+    if (entrance) c.drawImage(entrance, -Math.round(camera / 2), 0);
     for (let i = 0; i < 38; i++) {
       const x = (i * 91 + 400 - (camera * 0.44) % 400 + Math.sin(i + time / 800) * 4) % 400;
       rect(c, '#ffcd8677', x, (i * 71 + time * 0.009) % 210);
@@ -141,7 +141,7 @@ export function mineLighting(run: Run) {
   }
   return (c: Paint, camera: number) => {
     const { player: p, lamp, boss } = run;
-    const depth = mineDarkness(p.x);
+    const depth = run.layout.startFloor < FLOOR ? mineDarkness(p.x) : 1;
     if (!depth) return;
     const left = camera - 4;
     mask.save();

@@ -1,16 +1,15 @@
 import { FLOOR, GAME_W, TILE } from './constants';
-import { LEVELS } from './levels';
+import { LEVELS, MINI_BOSSES, type MiniBossType } from './levels';
 
 export type TileType = 'ground' | 'platform' | 'fragile' | 'arena_wall';
 export const ENEMY_STATS = {
   grunt: { hp: 1, points: 100, radius: 15 },
   shooter: { hp: 2, points: 200, radius: 15 },
   drone: { hp: 2, points: 200, radius: 15 },
-  driller: { hp: 18, points: 800, radius: 24 },
-  sentry: { hp: 14, points: 800, radius: 24 },
+  ...MINI_BOSSES,
 } as const;
 export type EnemyType = keyof typeof ENEMY_STATS;
-export const isMiniBoss = (type: EnemyType) => type === 'driller' || type === 'sentry';
+export const isMiniBoss = (type: EnemyType): type is MiniBossType => type in MINI_BOSSES;
 export type Loot = 'crystal' | 'spread' | 'flamethrower' | 'missile' | 'repair' | 'double_jump';
 export interface Point {
   x: number;
@@ -24,6 +23,12 @@ export interface EnemyDef extends Point {
   type: EnemyType;
   patrol: number;
 }
+
+export function miniBossAt(type: MiniBossType, x: number): EnemyDef {
+  const { row, radius, patrolTiles } = MINI_BOSSES[type];
+  return { type, x, y: row * TILE - radius, patrol: patrolTiles * TILE };
+}
+
 export interface PowerupDef extends Point {
   type: Loot;
 }
@@ -95,13 +100,13 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
       });
       continue;
     }
-    if (mines && (section === 2 || section === 4)) {
+    const mini = level.miniBosses?.find((spawn) => spawn.section === section);
+    if (mini) {
       ledge(start + 5, 9, 4);
       ledge(start + 13, 9, 4, true);
-      item(section === 2 ? 'spread' : 'missile', start + 6, 9);
+      item(mini.pickup, start + 6, 9);
       item('repair', start + 18, 12);
-      if (section === 2) enemy('driller', start + 13, 12, 6);
-      else enemy('sentry', start + 13, 8, 3);
+      data.enemies.push(miniBossAt(mini.type, center(start + 13)));
       continue;
     }
 

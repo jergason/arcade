@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FLAME_COST, FLAME_MAX_FUEL, FLOOR, GAME_W, MISSILE_BOSS_DAMAGE, TILE } from '../constants';
-import { createScenario, readSetup, rooms } from '../debug/scenarios';
-import { BOSS_HP, LEVELS } from '../levels';
-import type { Input, Run } from '../run';
+import { bosses, createScenario, miniBosses, readSetup, rooms } from '../debug/scenarios';
+import { BOSS_HP, BOSS_NAMES, MINI_BOSSES } from '../levels';
+import { newRun, Run, type Input } from '../run';
 
 const scenario = (scene: string, weapon = 'rifle', hp = 'full') =>
   createScenario(readSetup(new URLSearchParams({ scene, weapon, hp })));
@@ -16,16 +16,23 @@ describe('combat lab', () => {
   it('falls back to a playable room for a stale setup link', () => {
     const setup = readSetup(new URLSearchParams('scene=unknown&weapon=unknown&hp=half'));
     expect(setup).toMatchObject({ kind: 'room', encounter: { id: 'range' }, weapon: 'rifle' });
-    expect(setup).not.toHaveProperty('enraged');
+    expect(setup).not.toHaveProperty('halfHealth');
   });
 
-  it.each(LEVELS.flatMap((level) => level.bossPool))(
+  it('lists every boss and mini-boss exactly once with a unique setup link', () => {
+    expect(bosses.map((b) => b.id).sort()).toEqual(Object.keys(BOSS_NAMES).sort());
+    expect(miniBosses.map((b) => b.id).sort()).toEqual(Object.keys(MINI_BOSSES).sort());
+    const ids = [...rooms, ...bosses, ...miniBosses].map((entry) => entry.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it.each(bosses.map((b) => b.id))(
     'starts %s in its own arena with either health setting',
     (id) => {
       const full = scenario(id);
       const half = scenario(id, 'missile', 'half');
       expect(full.boss).toMatchObject({ type: id, hp: BOSS_HP[id], age: 0 });
-      expect(half.boss).toMatchObject({ type: id, hp: BOSS_HP[id] / 2 });
+      expect(half.boss).toMatchObject({ type: id, hp: Math.ceil(BOSS_HP[id] / 2) });
       expect(half.theme.bossPool).toContain(id);
       expect(half.player).toMatchObject({ weapon: 'missile', missiles: 1, airJump: true });
       expect(half.camera).toBe(half.layout.bossArenaX);
@@ -36,6 +43,25 @@ describe('combat lab', () => {
       expect(half.boss!.age).toBeGreaterThan(0);
     },
   );
+
+  it.each(miniBosses)('isolates $id with its campaign stats, movement and sector', ({ id, level }) => {
+    const full = scenario(id);
+    const half = scenario(id, 'missile', 'half');
+    const campaign = new Run(newRun(level), () => 0.5);
+    const enemy = campaign.enemies.find((e) => e.type === id)!;
+    expect(full.theme).toBe(campaign.theme);
+    expect(full.boss).toBeNull();
+    expect(full.enemies).toMatchObject([{ type: id, hp: enemy.hp, y: enemy.y, patrol: enemy.patrol }]);
+    expect(half.enemies).toMatchObject([{ type: id, hp: Math.ceil(enemy.hp / 2) }]);
+    expect(half.player.weapon).toBe('missile');
+    advance(full, 90);
+    expect(full.shots.length).toBeGreaterThan(0);
+    advance(half, 180, { shootHeld: true });
+    expect(half.enemies).toHaveLength(0);
+    expect(half.phase.type).toBe('playing');
+    expect(half.boss).toBeNull();
+    expect(scenario(id).enemies[0].hp).toBe(enemy.hp);
+  });
 
   it.each(rooms)('keeps $id on one screen without a boss gate', ({ id }) => {
     const run = scenario(id);

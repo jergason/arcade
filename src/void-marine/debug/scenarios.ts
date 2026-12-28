@@ -1,6 +1,6 @@
 import { FLOOR, GAME_W, TILE } from '../constants';
-import type { EnemyDef, LevelData, TileDef } from '../levelgen';
-import { BOSS_NAMES, LEVELS } from '../levels';
+import { miniBossAt, type EnemyDef, type LevelData, type TileDef } from '../levelgen';
+import { BOSS_NAMES, LEVELS, type LevelDef } from '../levels';
 import { randomSequence } from '../pixels';
 import { newRun, Run, type WeaponPickup } from '../run';
 
@@ -74,31 +74,49 @@ export const rooms = [
   },
 ] as const;
 
-export const bosses = LEVELS.flatMap(({ bossPool }, level) =>
-  bossPool.map((id) => ({
+// A returning enemy keeps one setup link, using its first campaign sector.
+function encounters<T extends string>(types: (sector: LevelDef) => T[]) {
+  return LEVELS.flatMap((sector, level) => types(sector).map((id) => ({ id, level })))
+    .filter(({ id }, index, all) => all.findIndex((entry) => entry.id === id) === index);
+}
+
+export const bosses = encounters((sector) => sector.bossPool).map(({ id, level }) => ({
+  id,
+  level,
+  name: BOSS_NAMES[id],
+  hint: 'Start at half health to test the faster attack pattern.',
+}));
+
+export const miniBosses = encounters((sector) => sector.miniBosses?.map((spawn) => spawn.type) ?? [])
+  .map(({ id, level }) => ({
     id,
     level,
-    name: BOSS_NAMES[id],
-    hint: 'Start at half health to test the faster attack pattern.',
-  })),
-);
+    name: id.toUpperCase(),
+    hint: 'Fight the mini-boss on its own. Reset to start a rematch.',
+    layout: () => ({ enemies: [miniBossAt(id, 352)] }),
+  }));
 
 type Room = (typeof rooms)[number];
+type MiniBoss = (typeof miniBosses)[number];
 type Setup = { weapon: keyof typeof weapons } & (
-  { kind: 'room'; encounter: Room } | { kind: 'boss'; encounter: (typeof bosses)[number]; enraged: boolean }
+  | { kind: 'room'; encounter: Room }
+  | { kind: 'boss'; encounter: (typeof bosses)[number]; halfHealth: boolean }
+  | { kind: 'miniBoss'; encounter: MiniBoss; halfHealth: boolean }
 );
 
 export function readSetup(params: URLSearchParams): Setup {
   const id = params.get('scene');
   const weapon =
     (Object.keys(weapons) as (keyof typeof weapons)[]).find((w) => w === params.get('weapon')) ?? 'rifle';
+  const halfHealth = params.get('hp') === 'half';
   const boss = bosses.find((b) => b.id === id);
-  return boss
-    ? { kind: 'boss', encounter: boss, weapon, enraged: params.get('hp') === 'half' }
-    : { kind: 'room', encounter: rooms.find((r) => r.id === id) ?? rooms[0], weapon };
+  if (boss) return { kind: 'boss', encounter: boss, weapon, halfHealth };
+  const mini = miniBosses.find((b) => b.id === id);
+  if (mini) return { kind: 'miniBoss', encounter: mini, weapon, halfHealth };
+  return { kind: 'room', encounter: rooms.find((r) => r.id === id) ?? rooms[0], weapon };
 }
 
-function roomLayout(room: Room): LevelData {
+function roomLayout(room: Room | MiniBoss): LevelData {
   const { tiles = [], ...actors }: Partial<Pick<LevelData, 'tiles' | 'enemies' | 'plants' | 'loot'>> =
     room.layout();
   const columns = GAME_W / TILE;
@@ -121,11 +139,11 @@ function roomLayout(room: Room): LevelData {
 
 export function createScenario(setup: Setup) {
   const progress = { ...newRun(setup.encounter.level), doubleJump: true };
-  const layout = setup.kind === 'room' ? roomLayout(setup.encounter) : undefined;
+  const layout = setup.kind === 'boss' ? undefined : roomLayout(setup.encounter);
   const run = new Run(progress, randomSequence(93), layout);
-  if (setup.kind === 'boss') {
-    const boss = run.practiceBoss(setup.encounter.id);
-    if (setup.enraged) boss.hp /= 2;
+  if (setup.kind !== 'room') {
+    const target = setup.kind === 'boss' ? run.practiceBoss(setup.encounter.id) : run.enemies[0];
+    if (setup.halfHealth) target.hp = Math.ceil(target.hp / 2);
   }
   if (setup.weapon !== 'rifle') run.equip(setup.weapon);
   return run;

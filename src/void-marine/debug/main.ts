@@ -1,11 +1,11 @@
 import { STEP } from '../constants';
-import { BOSS_HP } from '../levels';
+import { BOSS_HP, MINI_BOSSES } from '../levels';
 import { renderer } from '../render';
 import type { Input, Run } from '../run';
 import { sfx } from '../sfx';
 import { readInput, resetControls, setupControls } from '../touch';
 import { effects } from '../ui';
-import { bosses, createScenario, readSetup, rooms, weapons } from './scenarios';
+import { bosses, createScenario, miniBosses, readSetup, rooms, weapons } from './scenarios';
 
 const byId = (id: string) => document.getElementById(id)!;
 const select = (id: string) => byId(id) as HTMLSelectElement;
@@ -18,7 +18,7 @@ const lamp = byId('btn-lamp');
 const screen = document.querySelector('canvas')!.getContext('2d')!;
 screen.imageSmoothingEnabled = false;
 
-for (const [label, encounters] of Object.entries({ Rooms: rooms, Bosses: bosses })) {
+for (const [label, encounters] of Object.entries({ Rooms: rooms, Bosses: bosses, 'Mini-bosses': miniBosses })) {
   const group = document.createElement('optgroup');
   group.label = label;
   for (const { name, id } of encounters) group.append(new Option(name, id));
@@ -26,10 +26,10 @@ for (const [label, encounters] of Object.entries({ Rooms: rooms, Bosses: bosses 
 }
 for (const [id, label] of Object.entries(weapons)) loadout.add(new Option(label, id));
 
-const initial = readSetup(new URLSearchParams(location.search));
-scene.value = initial.encounter.id;
-loadout.value = initial.weapon;
-half.checked = initial.kind === 'boss' && initial.enraged;
+let setup = readSetup(new URLSearchParams(location.search));
+scene.value = setup.encounter.id;
+loadout.value = setup.weapon;
+half.checked = setup.kind !== 'room' && setup.halfHealth;
 effects.setAttribute('aria-pressed', String(!matchMedia('(prefers-reduced-motion: reduce)').matches));
 sfx.muted = true;
 
@@ -48,6 +48,9 @@ function display(id: string, value: string) {
 function targetInfo(run: Run) {
   const b = run.boss;
   if (b) return ['Boss HP', b.hp + ' / ' + BOSS_HP[b.type]];
+  if (setup.kind === 'miniBoss') {
+    return ['Mini-boss HP', (run.enemies[0]?.hp ?? 0) + ' / ' + MINI_BOSSES[setup.encounter.id].hp];
+  }
   if (run.theme.hazard === 'plants') return ['Plant', run.plants[0]?.state ?? 'Defeated'];
   if (run.theme.hazard === 'icicles') return ['Icicles', run.icicles.type];
   if (run.fragiles.length) {
@@ -86,7 +89,7 @@ function reset() {
   resetControls();
   const params = new URLSearchParams({ scene: scene.value, weapon: loadout.value });
   if (half.checked) params.set('hp', 'half');
-  const setup = readSetup(params);
+  setup = readSetup(params);
   if (setup.kind === 'room') {
     half.checked = false;
     params.delete('hp');
