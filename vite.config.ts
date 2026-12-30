@@ -1,14 +1,14 @@
 import { defineConfig } from 'vite';
-import { resolve } from 'path';
 
 export default defineConfig({
   base: '/',
   build: {
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        'camera-sneak': resolve(__dirname, 'camera-sneak/index.html'),
-        'void-marine': resolve(__dirname, 'void-marine/index.html'),
+        main: 'index.html',
+        'camera-sneak': 'camera-sneak/index.html',
+        'void-marine': 'void-marine/index.html',
+        'void-marine-debug': 'void-marine/debug/index.html',
       },
     },
   },

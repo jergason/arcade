@@ -16,7 +16,7 @@ pnpm dev
 
 visit `/` for the game index, `/camera-sneak/` or `/void-marine/` for individual games.
 
-open [Void Marine's combat lab](void-marine/debug/) at `/void-marine/debug/` during development to test a weapon, boss or interaction in isolation. press `P` to play or pause, `.` to step one tick and `R` to reset.
+choose **Debug Mode** on Void Marine's title screen or open the [combat lab](https://arcade.jamison.dance/void-marine/debug/) to test a weapon, boss or interaction in isolation. press `P` to play or pause, `.` to step one tick and `R` to reset.
 
 ## build & deploy
 
@@ -24,4 +24,4 @@ open [Void Marine's combat lab](void-marine/debug/) at `/void-marine/debug/` dur
 pnpm build
 ```
 
-output goes to `dist/`. configured for github pages at `/camera-sneak/` base path.
+output goes to `dist/`. pushes to `main` deploy the games and combat lab to [GitHub Pages](https://arcade.jamison.dance/).

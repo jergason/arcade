@@ -6,7 +6,7 @@ import { sceneKeys } from './touch';
 import { newRun } from './run';
 import { LEVELS } from './levels';
 import { sfx } from './sfx';
-import { announce, bestScore, button, primary, setButton, surface } from './ui';
+import { announce, bestScore, button, primary, secondary, setButton, surface } from './ui';
 
 const letters: Record<string, string[]> = {
   V: [
@@ -170,11 +170,12 @@ export class TitleScene extends Phaser.Scene {
     const marine = titleMarine();
     const title = logo();
     const start = (level = 0, practice = false) => {
-      primary.hidden = true;
+      primary.hidden = secondary.hidden = true;
       sfx.powerup();
       this.scene.start('GameScene', { progress: newRun(level), practice });
     };
-    setButton(primary, 'Start game', 232, 294, 264, 56, () => start());
+    setButton(primary, 'Start game', 232, 266, 264, 56, () => start());
+    setButton(secondary, 'Debug mode', 232, 338, 264, 48, () => location.assign('/void-marine/debug/'));
     announce(
       'Void Marine. Enter or Space to start. Arrows or WASD to move and jump, Space to shoot, Shift to dash.',
     );
@@ -194,12 +195,18 @@ export class TitleScene extends Phaser.Scene {
     this.update = (time: number) => {
       background(c, 0, time);
       marine(c, time);
-      c.drawImage(title, 0, 0, 800, 450);
-      button(c, 'START GAME', 232, 294, 264);
+      c.drawImage(title, 0, -24, 800, 450);
+      button(c, 'START GAME', 232, 266, 264);
+      const hover = secondary.matches(':hover,:focus-visible');
+      const y = secondary.matches(':active') ? 342 : 338;
+      rect(c, '#170f32', 96, y - 4, 272, 60);
+      rect(c, hover ? '#68ffef' : '#9385e0', 100, y, 264, 48);
+      rect(c, hover ? '#393271' : '#231d4b', 104, y + 4, 256, 40);
+      print(c, 'DEBUG MODE', 232, y + 14, hover ? '#ffffff' : '#e3ddff', 3, 'center', true);
       const score = String(bestScore()).padStart(6, '0');
-      rect(c, '#100d32cc', 114, 373, 236, 32);
-      print(c, 'HIGH SCORE', 128, 382, '#f3ebff', 2);
-      print(c, score, 336, 382, '#ffcf64', 2, 'right', true);
+      rect(c, '#100d32cc', 114, 400, 236, 32);
+      print(c, 'HIGH SCORE', 128, 409, '#f3ebff', 2);
+      print(c, score, 336, 409, '#ffcf64', 2, 'right', true);
     };
   }
 }
