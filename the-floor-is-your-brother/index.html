@@ -9,7 +9,7 @@
 body{margin:0;color:var(--ink);background:#f8f2e3 radial-gradient(#ded5c2 .85px,transparent 1px) 0 0 / 11px 11px;font:750 16px/1.2 ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 button{border:2.5px solid var(--ink);background:var(--sheet);font:inherit;color:inherit;min-height:42px;border-radius:14px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;box-shadow:0 3px 0 var(--ink);padding:8px 14px}
 button:active,button.down{box-shadow:none;transform:translateY(3px)}
-button:focus-visible{outline:4px solid #3a42c7;outline-offset:3px}
+button:focus-visible,select:focus-visible{outline:4px solid #3a42c7;outline-offset:3px}
 svg{display:block;pointer-events:none}
 [hidden]{display:none!important}
 main{width:min(1160px,calc(100% - 28px),calc((100dvh - 221px)*16/9));margin:auto;min-width:min(565px,calc(100% - 18px));padding:0 0 10px;container-type:inline-size}
@@ -30,6 +30,7 @@ canvas.dragging{cursor:grabbing}
 #card{background:var(--sheet);border:3px solid var(--ink);border-radius:24px;box-shadow:4px 5px 0 var(--ink);text-align:center;padding:clamp(10px,2.6cqw,28px);max-width:94%;max-height:95%}
 #message{font-size:clamp(1.4rem,4cqw,2.5rem);font-weight:950;letter-spacing:-.04em;margin:0 0 12px}
 #result{font-size:clamp(.8rem,1.9cqw,1.2rem);margin:0 0 15px}
+#levels{display:block;margin:0 auto 12px;padding:6px;border:2px solid var(--ink);border-radius:10px;font:inherit;color:inherit;background:var(--sheet);max-width:100%}
 #resume{background:var(--green);padding:9px 22px}
 #cover.finish{background:linear-gradient(65deg,#21193775,transparent 76%)}
 .deck{justify-content:space-between;gap:12px;margin-top:14px}
@@ -130,8 +131,9 @@ kbd{font:850 .89em ui-monospace,monospace;letter-spacing:.04em;color:white;borde
 <button id="pause" title="Pause (P)" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect class="stop" x="5" y="4" width="5" height="16" rx="1"/><rect class="stop" x="14" y="4" width="5" height="16" rx="1"/><path class="play" d="M6 3v18l15-9z"/></svg></button>
 </div></header>
 <div id="cabinet">
-<canvas width="1440" height="810" aria-label="Climb to the sardines on the fridge. Drag the shadows or use the arrow keys to carry the cat up to each shelf. A bubble catches falls. Pounce on golden fish for a bonus."></canvas>
-<div id="cover" hidden><div id="card"><h2 id="message" aria-live="polite"></h2><div id="result"></div><button id="resume"></button></div></div>
+<canvas width="1440" height="810" aria-label="Climb to the sardines on the fridge. Drag the shadows or use the arrow keys to carry the cat up. Jump across gaps when the steam clears. A bubble catches falls. Pounce on golden fish for a bonus." aria-describedby="goal"></canvas>
+<div id="cover" hidden><div id="card"><h2 id="message" aria-live="polite"></h2><div id="result"></div>
+<select id="levels" aria-label="Choose level"></select><button id="resume"></button></div></div>
 </div>
 <div class="deck">
 <div class="pad" id="p1">
@@ -145,7 +147,7 @@ kbd{font:850 .89em ui-monospace,monospace;letter-spacing:.04em;color:white;borde
 <div id="stick" aria-label="Move the shadows"><div class="knob"></div></div>
 </div>
 </div>
-<div id="goal">Walk onto a shadow. Drag it up and right, then bring the next one back down.</div>
+<div id="goal" aria-live="polite"></div>
 </main>
 <script>
 "use strict"
@@ -155,31 +157,97 @@ const mix = (a,b,u) => a+(b-a)*u
 const ease = u => u*u*(3-2*u)
 const approach = (a,b,step) => a + clamp(b-a,-step,step)
 const ink="#1c1539", milk="#fff3cf", sun="#ffd051", coral="#ff5362", mint="#64ffdf"
-const shelves = [
-  [0,164,392],[298,405,296],[540,632,202],[766,960,110]
-].map(([l,r,y],index)=>({id:"shelf"+index,index,l,r,y,shadow:false}))
+// Shelves are [left, right, top] in route order, ending at the fridge.
+// Reach is horizontal lamp travel. Travel is the height of each lift.
+const levels=[
+  {
+    name:"Midnight Snack",backdrop:moonlitKitchen,halfWidth:61,travel:94,
+    shelves:[[0,164,392],[298,405,296],[540,632,202],[766,960,110]],kettles:[],
+    hint:"Walk onto a shadow. Drag it up and right, then bring the next one back down."
+  },
+  {
+    name:"Fork in the Road",backdrop:roadsideDiner,halfWidth:56,travel:94,
+    shelves:[[812,960,411],[592,684,316],[312,400,204],[0,194,110]],kettles:[],
+    hint:"Head left this time. Lift the shadows up and left, then jump left from the fork!"
+  },
+  {
+    name:"Double Scoop",backdrop:iceCreamParlor,halfWidth:52,travel:84,reach:150,lampX:238,
+    shelves:[[488,751,402],[0,244,300],[446,522,216],[766,960,110]],kettles:[],
+    hint:"Jump left to the long counter. Lower the fork, then turn right and ride it back."
+  },
+  {
+    name:"Triple Dip",backdrop:submarine,halfWidth:49,travel:75,
+    shelves:[[0,117,397],[281,476,307],[646,960,205],[300,494,110]],kettles:[],
+    hint:"Jump right twice. Turn around on the high shelf and jump left to the little fridge."
+  },
+  {
+    name:"Tea Time",backdrop:teaGarden,halfWidth:49,travel:72,
+    shelves:[[0,115,406],[273,356,305],[530,614,215],[766,960,110]],kettles:["fork"],
+    hint:"Wait on the fork while the kettle steams. Jump when the light turns green."
+  },
+  {
+    name:"On the Boil",backdrop:hearth,halfWidth:47,travel:70,reach:150,lampX:885,
+    shelves:[[210,560,410],[815,960,301],[435,580,200],[0,194,110]],kettles:["spoon","masher"],
+    hint:"Jump right past the first kettle. Turn left and hold Jump to cross the next two gaps."
+  },
+  {
+    name:"Full Steam",backdrop:airship,halfWidth:46,travel:66,reach:250,lampX:830,
+    shelves:[[0,300,410],[643,960,310],[0,282,192],[612,806,110]],kettles:["fork"],
+    hint:"Zigzag right, left, then right. Lower each shadow where you land. Hold Jump on the long leaps!"
+  }
+].map(level=>({reach:level.travel,lampX:485,...level}))
 // The lamp, utensil rack and wall occupy three parallel planes. The beam through
 // each point on a cutout intersects the wall at light + zoom * (point - light).
-const zoom=2.5, origin={x:485,y:427}
+const zoom=2.5
 const project=(light,point)=>light+zoom*(point-light)
 const mount=(light,point)=>light+(point-light)/zoom
-const width=61, travel=94
 const reaches=(a,b)=>a.l<=b.r+3 && b.l<=a.r+3 && abs(a.y-b.y)<=9
-function round(sfx) {
+const ready=s=>s.jump ? abs(s.x-s.lift.x)<=4 && s.y<=s.lift.y+4 : reaches(s,s.to)
+const edge=(floor,dir)=>dir>0?floor.r:floor.l
+const lip=(floor,dir)=>edge(floor,dir)-dir*(floor.shadow?23:5)
+// The warning lasts longer than a full jump, so a green light is always safe.
+function heat(level,index,t) {
+  const period=5.5-.5*level.kettles.length
+  const phase=(t+index*1.7)%period
+  return phase<1.35?"steam":phase<period-1?"clear":"warning"
+}
+function round(level,sfx) {
+  const {halfWidth,travel,reach}=level
+  const shelves=level.shelves.map(([l,r,y],index)=>{
+    const next=level.shelves[index+1]
+    const dir=next?sign(next[0]-l):sign(l-level.shelves[index-1][0])
+    return {id:"shelf"+index,index,l,r,y,dir,shadow:false}
+  })
+  const start=shelves[0],fridge=shelves[3]
   let t=0, stride=0, landed=0, grace=0, queued=0
-  let balance=false, jumpTime=0, facing=1, won=false, celebration=0
-  const lamp={...origin}
-  const slide={x:0,y:0}
-  const cat={x:72,y:392,vx:0,vy:0,face:1,ground:shelves[0]}
-  let checkpoint=shelves[0], bubble=null, saves=0
+  let balance=false, jumpTime=0, facing=start.dir, won=false, celebration=0
+  const origin={x:level.lampX,y:427}
+  const slide={x:start.dir>0?0:reach,y:0}
+  const lamp={x:origin.x-slide.x/(zoom-1),y:origin.y}
+  const cat={x:edge(start,-start.dir)+72*start.dir,y:start.y,vx:0,vy:0,face:facing,ground:start}
+  let checkpoint=start, bubble=null, saves=0
   const shadows=["spoon","fork","masher"].map((id,index)=>{
     const from=shelves[index],to=shelves[index+1]
-    const x=from.r+21,y=from.y
-    return {id,index,shadow:true,from,to,x,y,l:x-width,r:x+width,
-            rack:{x:mount(origin.x,x),y:mount(origin.y,y)}}
+    // Leftward rides board at the opposite end of the same lamp sweep.
+    const {dir,y}=from
+    const dock={x:edge(from,dir)+dir*(halfWidth-40),y}
+    const lift={x:dock.x+dir*reach,y:y-travel}
+    const base=min(dock.x,lift.x),x=base+slide.x
+    const top={l:lift.x-halfWidth,r:lift.x+halfWidth,y:lift.y}
+    const jump=!reaches(top,to)
+    const gap=(edge(top,dir)+edge(to,-dir))/2
+    return {id,index,dir,shadow:true,from,to,x,y,l:x-halfWidth,r:x+halfWidth,jump,dock,lift,gap,
+            kettle:level.kettles.includes(id)?{x:gap,y:to.y+65}:null,
+            rack:{x:mount(origin.x,base),y:mount(origin.y,y)}}
   })
   const surfaces=[...shelves,...shadows]
-  const treats=[[252,226],[489,137],[713,60]].map(([x,y],i)=>({x,y,i,taken:false}))
+  const kettles=shadows.filter(s=>s.kettle)
+  const treats=shadows.map(({jump,to,lift,dir,gap},i)=>{
+    // A fish marks the jump arc. Walkable joins keep the optional detour.
+    if(jump)return {x:gap,y:lift.y-[88,98,75][i],i,taken:false}
+    const [dx,dy]=[[46,70],[51,65],[53,50]][i]
+    return {x:edge(to,-dir)-dir*dx,y:to.y-dy,i,taken:false}
+  })
   let bursts=[]
   function pop(x,y,color,sound) {
     bursts.push({x,y,at:t,color})
@@ -192,17 +260,17 @@ function round(sfx) {
       const fraction=min(1,dt*425/max(.001,hypot(dx,dy)))
       slide.x+=dx*fraction;slide.y+=dy*fraction
     } else {
-      slide.x=clamp(slide.x+b.x*214*dt,0,travel)
+      slide.x=clamp(slide.x+b.x*214*dt,0,reach)
       slide.y=clamp(slide.y+b.y*214*dt,-travel,0)
     }
     lamp.x=origin.x-slide.x/(zoom-1)
     lamp.y=origin.y-slide.y/(zoom-1)
     const dx=slide.x-oldX,dy=slide.y-oldY
     for(const s of shadows){
-      const near=reaches(s,s.to)
+      const near=ready(s)
       s.x=project(lamp.x,s.rack.x);s.y=project(lamp.y,s.rack.y)
-      s.l=s.x-width;s.r=s.x+width
-      if(!near && reaches(s,s.to) && cat.ground===s)pop(s.to.l,s.to.y,mint,"snap")
+      s.l=s.x-halfWidth;s.r=s.x+halfWidth
+      if(!near && ready(s) && cat.ground===s)pop(s.jump?edge(s,s.dir):edge(s.to,-s.dir),s.y,s.jump?sun:mint,"snap")
     }
     // Move a passenger by the actual displacement of the projected surface.
     // Releasing a control, walking, or jumping never changes the projection.
@@ -250,7 +318,7 @@ function round(sfx) {
     cat.y=mix(b.y,checkpoint.y,p)-sin(PI*p)*48
     if(b.p===1) {
       bubble=null
-      cat.face=facing=1
+      cat.face=facing=checkpoint.dir
       land(checkpoint)
       landed=.15
       pop(cat.x,cat.y-22,mint,"pop")
@@ -258,8 +326,11 @@ function round(sfx) {
   }
   // Step between overlapping surfaces only when the player walks across the join.
   function neighbor(floor,dir,dy) {
-    const other=floor.shadow ? (dir>0?floor.to:floor.from)
-      : shadows[floor.index+(dir>0?0:-1)]
+    const forward=dir===floor.dir
+    const other=floor.shadow ? (forward?floor.to:floor.from)
+      : shadows[forward?floor.index:floor.index-1]
+    // At a switchback both lifts share one edge. Board the outgoing one.
+    if(!floor.shadow&&!forward&&other?.dir!==floor.dir)return null
     if(!other||!reaches(floor,other))return null
     // During a lift wait for the surfaces to line up. At rest allow a small step.
     if(abs(dy)>.01&&abs(floor.y-other.y)>3)return null
@@ -275,22 +346,22 @@ function round(sfx) {
     facing=approach(facing,cat.face,dt*22)
     if(grace && queued)leap()
     const floor=cat.ground
-    const ahead=floor && neighbor(floor,1,shadowDY)
+    const ahead=floor && dir && neighbor(floor,dir,shadowDY)
     const brake=!dir||dir*cat.vx<0
     let wanted=dir*144
     // Give a little warning at the leading paw while waiting for the other player.
-    const lip=floor?floor.r-(floor.shadow?23:5):0
-    if(floor&&!ahead&&dir>0)wanted=min(wanted,max(0,(lip-cat.x)*12))
+    if(floor&&!ahead&&dir)wanted=dir*clamp(dir*(lip(floor,dir)-cat.x)*12,0,144)
     const accel=floor?(brake?2850:1590):(brake?1860:1340)
     cat.vx=approach(cat.vx,wanted,accel*dt)
     const oldX=cat.x,oldY=cat.y
     cat.x=clamp(cat.x+cat.vx*dt,32,913)
     if(cat.x===32||cat.x===913)cat.vx=0
-    balance=!!floor&&!ahead&&cat.x>=lip-6&&dir>0
+    balance=!!floor&&!ahead&&!!dir&&dir*(lip(floor,dir)-cat.x)<=6
     if(floor) {
-      const next=cat.vx>0?ahead:neighbor(floor,-1,shadowDY)
-      if(next&&cat.vx>0&&cat.x>=(floor.shadow?next.l-2:floor.r-6))land(next)
-      else if(next&&cat.vx<0&&cat.x<=(floor.shadow?next.r:floor.l)+3)land(next)
+      const moving=sign(cat.vx)
+      const next=moving===dir?ahead:neighbor(floor,moving,shadowDY)
+      const join=next && (floor.shadow?edge(next,-moving)-2*moving:edge(floor,moving)-6*moving)
+      if(next && moving*(cat.x-join)>=0)land(next)
       else if(cat.x<floor.l-10 || cat.x>floor.r+11)cat.ground=null
       // Take the small step across a nearly level join over a few frames.
       if(cat.ground)cat.y=approach(cat.y,cat.ground.y,dt*185)
@@ -304,6 +375,12 @@ function round(sfx) {
       jumpTime=max(0,jumpTime-dt)
       cat.vy+=990*dt
       cat.y+=cat.vy*dt
+      for(const {kettle:k,index} of kettles){
+        if(abs(cat.x-k.x)<15 && cat.y>=k.y-175 && cat.y<k.y && heat(level,index,t)==="steam"){
+          catchCat()
+          return
+        }
+      }
       // Sweep the paws against each moving top in its own frame of reference.
       // A shadow can scoop up a falling cat; it can also move out of the way.
       if(cat.vy>=0) {
@@ -322,31 +399,36 @@ function round(sfx) {
     }
   }
   function step(dt,a,b) {
+    for(const {index} of kettles){
+      if(heat(level,index,t+dt)==="steam" && (t===0 || heat(level,index,t)!=="steam"))sfx("steam",index)
+    }
     t+=dt
     const shadowDY=shine(dt,b)
     if(bubble)floatHome(dt)
     else run(dt,a,shadowDY)
     bursts=bursts.filter(e=>t-e.at<.48)
-    if(cat.x>=841&&cat.ground===shelves[3]){
+    const entrance=edge(fridge,-fridge.dir)
+    if(cat.ground===fridge&&fridge.dir*(cat.x-entrance)>=75){
       won=true
-      cat.vx=0;cat.face=facing=1;landed=0
-      pop(866,62,sun)
+      cat.vx=0;cat.face=facing=fridge.dir;landed=0
+      pop(entrance+fridge.dir*100,62,sun)
       return true
     }
   }
   const inspect=()=>({
     t,saves,checkpoint:checkpoint.id,rescuing:!!bubble,cat:{...cat,ground:cat.ground?.id||null},lamp,slide,
-    shadows:shadows.map(s=>({id:s.id,x:s.x,y:s.y,l:s.l,r:s.r,rack:s.rack,low:reaches(s,s.from),high:reaches(s,s.to)})),
+    shadows:shadows.map(s=>({id:s.id,dir:s.dir,x:s.x,y:s.y,l:s.l,r:s.r,rack:s.rack,low:reaches(s,s.from),high:ready(s),
+      jump:s.jump,heat:s.kettle&&heat(level,s.index,t)})),
     treats:treats.map(f=>f.taken),balance,grace,queued,won
   })
   function cheer(dt) {
     t+=dt;celebration+=dt
     bursts=bursts.filter(e=>t-e.at<.48)
   }
-  return {step,inspect,cheer,draw:c=>paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed,facing,balance,won,celebration,bubble})}
+  return {step,inspect,cheer,draw:c=>paintScene(c,{level,shelves,cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed,facing,balance,won,celebration,bubble})}
 }
 
-function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed,facing,balance,won,celebration,bubble}) {
+function brushes(c) {
   function fill(f){c.fillStyle=f;c.fill()}
   function path(...points){
     c.beginPath()
@@ -367,10 +449,16 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
       oval(f,x+10*s*k,y-2*s,2.7*s,3.5*s,k*.4)
     }
   }
-  c.lineJoin=c.lineCap="round"
-  const wall=c.createLinearGradient(0,0,0,490)
-  wall.addColorStop(0,"#393665");wall.addColorStop(1,"#9b72a4")
-  box(wall,0,0,960,540)
+  function gradient(top,bottom,height=490) {
+    const g=c.createLinearGradient(0,0,0,height)
+    g.addColorStop(0,top);g.addColorStop(1,bottom)
+    return g
+  }
+  return {c,poly,line,oval,box,at,star,paw,gradient}
+}
+
+function moonlitKitchen({box,poly,oval,star,line,gradient},t) {
+  box(gradient("#393665","#9b72a4"),0,0,960,540)
   for(let y=4;y<506;y+=78) for(let x=4;x<960;x+=80) {
     box("#30245124",x-2,y-2,78,76,8)
     box("#ffdbdb0e",x+1,y,72,70,6)
@@ -396,23 +484,350 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
     oval("#392b58",x,y+6,r+3);oval("#bc7e97",x,y,r);oval("#855e82",x,y+3,r-5)
     oval("#aa7391",x,y+6,r-9);oval("#dfa194",x-r*.55,y-r*.5,r*.23,4,-.8)
   }
-  // A curved enamel fridge with a magnet drawing.
-  box(ink,761,109,230,410,30);box("#58b5bc",767,112,212,400,26)
-  box("#84e1ce",775,118,207,171,21);box("#84e1ce",775,298,207,205,21)
-  box("#c3f6d5",786,122,170,7,4)
-  for(const y of [189,319]) {
-    box("#348192",789,y,19,73,9);box(ink,787,y,15,68,7);box(milk,790,y,10,62,5)
+}
+
+function roadsideDiner({box,oval,line,poly,at,gradient},t) {
+  // A highway forks between the mesas outside the diner's plate glass.
+  box(gradient("#484475","#ffac79",215),0,0,960,310)
+  oval("#ffbf8544",166,151,74);oval("#ffd790",166,151,55)
+  for(let i=0;i<4;i++)box("#f59c80",104,151+i*11,124,2+i)
+  for(const [x,y,w] of [[-18,142,70],[248,126,46],[330,170,119],[528,154,54],[665,112,75]]){
+    poly("#995573",x-47,222,x,183,x+7,y,x+w,y,x+w+12,178,x+w+59,222)
+    poly("#754c73",x,183,x+7,y,x+w*.4,y,x+w*.34,175,x+w,208,x-30,215)
+    line("#c77378",4,x+8,y,x+w,y)
   }
-  at(886,218,.16,()=>{
-    box("#4ba8aa",-50,-51,102,119,3);box(milk,-51,-56,102,119,3)
-    poly("#ff9867",-30,20,-29,-18,-12,-6,13,-5,30,-19,30,20,0,35)
-    for(const k of [-1,1]) {
-      oval(ink,k*13,9,3,5);line(ink,2,k*16,18,k*39,15);line(ink,2,k*16,21,k*37,26)
-    }
-    poly(coral,-5,16,5,16,0,21)
-    oval("#d2445e",0,-47,12);oval(coral,0,-51,11);oval(milk,-3,-54,3)
+  box("#b96770",0,208,960,108)
+  poly("#814d67",0,201,90,184,205,215,0,236)
+  poly("#89516b",330,248,574,196,780,207,780,269)
+  poly("#544465",102,307,205,244,141,208,149,208,224,235,294,208,302,208,243,243,349,307)
+  for(let i=0;i<3;i++)line("#e9b293",2+i*2,224,248+i*19,224,254+i*21)
+  for(const [x,y,s] of [[65,286,1],[278,229,.5],[399,256,.74],[637,290,1.2]])at(x,y,0,()=>{
+    const f="#51395e"
+    line(f,15*s,0,0,0,-110*s)
+    for(const k of [-1,1])line(f,12*s,0,-45*s,23*k*s,(-45+k*9)*s,23*k*s,(-78+k*10)*s)
+    oval(f,0,0,38*s,5*s)
   })
-  at(901,368,-.26,()=>{star(0,0,24,"#368797");star(0,-4,24,sun)})
+  for(const x of [325,699]){
+    poly("#fff9ee12",x-185,0,x-137,0,x-264,300,x-312,300)
+    box("#433758",x,0,16,301);box("#af8da4",x+4,0,5,301)
+  }
+  // Fuzzy dice on the mirror.
+  at(457,0,.06*sin(t*1.6),()=>{
+    for(const k of [-1,1]){
+      line("#533d60",3,0,0,k*23,81+9*k)
+      at(k*23,98+9*k,-.23*k,()=>{
+        box("#72405d",-21,-21,42,44,9);box("#df7a82",-19,-19,38,37,7)
+        for(const i of [-1,0,1])oval("#ffe0bd",10*i,10*i,3.5)
+        if(k>0)for(const i of [-1,1])oval("#ffe0bd",-10*i,10*i,3.5)
+      })
+    }
+  })
+  box("#59465f",0,297,960,243)
+  box("#cdb6bb",0,302,960,55)
+  for(let x=0;x<800;x+=55){
+    box("#48384f",x,302,27.5,27.5);box("#48384f",x+27.5,329.5,27.5,27.5)
+  }
+  box("#967f9d",0,362,960,9)
+  for(let x=-50;x<800;x+=91){
+    box("#934660",x,380,89,136,19)
+    box("#ae596b",x+6,385,77,104,15)
+    oval("#823f58",x+45,411,6)
+  }
+  box("#35265738",0,0,960,540)
+}
+
+function iceCreamParlor({box,oval,line,poly,at,star,gradient},t) {
+  box(gradient("#7a457e","#d68dab"),0,0,960,540)
+  for(let x=0;x<960;x+=54)box("#fac1cd24",x,0,25,500)
+  for(let i=0;i<42;i++){
+    const x=(73*i+28)%765,y=102+(i*41)%252
+    line(["#fcc49c","#91dfd0","#ee86a6"][i%3],5,x,y,x+9,y+7*sin(i*7))
+  }
+  // Scalloped shop awning and a double-scoop sign.
+  for(let x=-12,i=0;x<960;x+=68,i++){
+    box("#57295155",x,-40,68,132,29)
+    box(i%2?"#e57390":"#f4cfb4",x,-50,68,130,29)
+    box(i%2?"#c65a84":"#d49aae",x,46,68,8)
+  }
+  const edge="#713c69"
+  at(142,201,-.19,()=>{
+    oval(edge,0,6,106);oval("#ffcbac",0,0,101);oval("#97507e",0,0,94)
+    oval("#77446f",0,0,82)
+    poly(edge,-45,3,45,3,0,93);poly("#f3ae71",-40,5,40,5,0,83)
+    for(const k of [-1,1])for(let i=0;i<3;i++)
+      line("#bf6a62",3,k*(31-i*7),22+i*14,-k*(9-i*3),62+i*7)
+    for(const [y,color,shade] of [[-39,"#fc9cab","#d7648b"],[0,"#9de4ca","#57b6b8"]]){
+      oval(edge,0,y,47,36);oval(shade,0,y,43,32)
+      oval(color,-1,y-4,41,28);oval("#ffe5cb",-19,y-17,10,5,-.5)
+      for(const k of [-1,0,1])oval(color,k*27,y+13,15,10)
+    }
+    line(edge,4,5,-77,12,-93,25,-97)
+    oval("#a42d63",2,-75,14);oval("#ff697c",1,-77,11);oval("#ffddd0",-3,-81,3)
+    for(const k of [-1,1])star(67*k,3,8+2*sin(t*3+k),"#ffdaac")
+  })
+  box("#99556a",0,361,960,145)
+  for(let x=-150;x<950;x+=53)for(const k of [-1,1])line("#d68c77",6,x,365,x+132*k,497)
+  box(edge,0,355,960,18);box("#f3b9ac",0,350,960,14,6)
+  // A row of sundae glasses on the back counter.
+  for(const [x,f] of [[430,"#e47f94"],[565,"#91d9cb"],[697,"#feb685"]]){
+    oval("#e4c9d3",x,344,32,5);line("#e4c9d3",8,x,305,x,342)
+    line("#8b446b",9,x+10,277,x+37,225)
+    oval(f,x,277,34)
+    poly("#ebcbd5",x-46,272,x+46,272,x+12,316,x-12,316)
+    line("#bf8ca9",5,x-28,282,x+28,282)
+    oval("#bc365e",x-8,244,10)
+  }
+  box("#47215540",0,0,960,540)
+}
+
+function submarine({c,box,oval,line,poly,at,gradient},t) {
+  box(gradient("#315168","#558e99"),0,0,960,540)
+  for(let x=0;x<900;x+=310){
+    box("#234560",x,0,11,500);box("#719aaa",x+8,0,5,500)
+    for(let y=28;y<500;y+=51)oval("#96afac",x+4,y,3)
+  }
+  for(const y of [344,458]){
+    line("#29445f",19,0,y,800,y);line("#76959e",9,0,y-2,800,y-2)
+    for(let x=44;x<800;x+=147)box("#375a70",x,y-15,19,28,5)
+  }
+  // Deep-sea visitors drift past the brass portholes.
+  for(const [x,y,s,visitor] of [[153,199,1,"jelly"],[463,158,.82,"turtle"],[703,115,.55,"jelly"]])at(x,y,0,()=>{
+    c.scale(s,s)
+    oval("#213f5d",0,6,129);oval("#a47667",0,0,124)
+    oval("#dfae75",0,-4,120);oval("#394462",0,0,101)
+    for(let i=0;i<12;i++){
+      const a=i*PI/6
+      oval("#866463",111*cos(a),111*sin(a),5)
+      oval("#f2d394",111*cos(a),111*sin(a)-2,3)
+    }
+    c.beginPath();c.arc(0,0,95,0,2*PI);c.clip()
+    const sea=c.createLinearGradient(0,-95,0,95)
+    sea.addColorStop(0,"#49c9d4");sea.addColorStop(1,"#183672")
+    box(sea,-95,-95,190,190)
+    for(const dx of [-72,-12,8,84])poly("#bcffef29",dx,-100,dx+15,-100,dx-41,100,dx-83,100)
+    for(let i=0;i<10;i++){
+      const xx=64*cos(i)+15*sin(t+i),yy=110-((i*47+19*t)%220)
+      oval("#c0ffff66",xx,yy,3+i%5);oval("#c0ffffaa",xx-2,yy-2,1.6)
+    }
+    for(const k of [-1,1])for(let i=0;i<4;i++){
+      const a=k*(30+i*13)
+      line("#183d68",10,a,100,a-8,74-i*9,a+6,47-i*11,a+2,27-i*15+6*sin(t+i))
+    }
+    at(-6+9*sin(.6*t+x),-11+9*cos(1.2*t+y),.08*sin(t+x),()=>{
+      if(visitor==="turtle"){
+        const fin=.35*sin(2*t)
+        oval("#85d1ae",34,5,23,17,-.28);oval("#294361",42,1,3.5)
+        oval("#4eaa91",-40,14,19,8,-.42)
+        oval("#35777c",-7,0,42,27);oval("#87ce93",-7,-4,39,23)
+        for(const k of [-1,0,1])oval("#488f78",-7+k*22,-6,9,12,k*.4)
+        oval("#83d0ac",4,26,12,26,.66+fin)
+        return
+      }
+      const color=s===1?"#eea6c4":"#98ebde"
+      for(let i=-2;i<=2;i++){
+        const u=6*sin(t*2+i),v=i*11
+        line(color,5,v,2,v+u,18,v-u,33,v+u,46-abs(i)*4)
+      }
+      box(color,-40,-38,80,48,[40,40,8,8])
+      for(const i of [-1,0,1])oval(color,26*i,8,14,7)
+      oval("#ffffff8c",-16,-23,11,5,-.6)
+      for(const k of [-1,1])oval("#36406e",k*11,-6,3,5)
+    })
+  })
+  box("#12234732",0,0,960,540)
+}
+
+function teaGarden({c,box,oval,line,poly,at,gradient},t) {
+  // A conservatory, with clipped hedges and roses trailing over the arches.
+  box(gradient("#654866","#ba7878"),0,0,960,540)
+  for(const x of [19,273,527]){
+    box("#553f64",x-7,7,246,333,[123,123,0,0])
+    box("#d8a689",x,14,232,315,[116,116,0,0])
+    c.save()
+    c.beginPath();c.roundRect(x+10,25,212,294,[106,106,0,0]);c.clip()
+    box(gradient("#64b8c9","#ffe3ab",224),x,0,232,320)
+    for(let i=0;i<3;i++){
+      const h=119+35*sin(x+i*3),u=x+62+88*i+11*sin(t*.35+i)
+      box("#ffefd0",u-50,h,100,14,7);oval("#ffefd0",u,h,29,15)
+    }
+    oval("#79afa1",x+145,276,198,94)
+    oval("#588c80",x+22,309,164,97)
+    for(let i=0;i<9;i++){
+      const u=x+i*32,h=255+32*sin(.55*i+x)
+      oval("#386e68",u,h+36,47,65)
+      oval("#5f9877",u,h,30,20)
+    }
+    box("#bb8974",x+111,23,10,300);box("#bb8974",x,139,232,10)
+    c.restore()
+  }
+  box("#784a5e",0,328,960,184)
+  for(let x=4;x<800;x+=78)box("#9e6168",x,342,72,159,10)
+  for(let i=0;i<24;i++){
+    const x=i*34,y=9+24*cos(x*.024)
+    oval("#386461",x,y,54,32)
+    oval("#5c8d66",x-12,y+26,24,10,sin(i))
+    if(i%2){
+      oval("#e48d9a",x,y+21,13);oval("#aa516c",x+2,y+22,6)
+    }
+  }
+  for(const x of [252,508])for(let i=0;i<7;i++){
+    const k=i%2?1:-1
+    oval(i%2?"#598a65":"#467866",x+11*k,39+i*13,18,8,.81*k)
+  }
+  // Porcelain tea service on the window ledge.
+  at(119,264,-.1,()=>{
+    const china="#fee0be",trim="#bd7191"
+    oval(trim,60,0,39,40);oval("#477d72",60,0,26,28)
+    poly(china,-43,27,-76,9,-96,-47,-106,-52,-71,-52,-57,-19,-26,-15)
+    oval(china,0,0,69,55)
+    oval(trim,0,-45,50,13);oval(china,0,-50,44,13)
+    oval(trim,0,-65,12,9);oval(trim,0,49,40,6)
+    for(let i=0;i<5;i++)oval(trim,13*cos(i*1.257),13*sin(i*1.257),10)
+    oval("#f6ad62",0,0,9)
+  })
+  for(const x of [604,699]){
+    oval("#e4bebe",x,317,43,5);oval("#f9debf",x+34,291,16,13)
+    box("#f8dfc1",x-36,275,72,41,[3,3,29,29])
+    box("#c97e8f",x-36,281,72,7)
+  }
+  box("#4431514a",0,0,960,540)
+}
+
+function hearth({c,box,line,oval,poly,at,gradient},t) {
+  box(gradient("#412744","#96505c"),0,0,960,540)
+  for(let row=0;row<10;row++)for(let x=-68*(row%2);x<960;x+=136){
+    const y=row*55
+    box("#eda08a22",x,y,131,50,8);box("#61334a40",x,y+8,131,42,7)
+  }
+  // A stone arch around a swinging cast-iron soup pot.
+  at(149,202,0,()=>{
+    box("#39233e",-134,-134,268,256,[134,134,8,8])
+    for(let i=0;i<11;i++)at(0,0,(i-5)*PI/11,()=>{
+      const y=i===5?-146:-134
+      poly(i%2?"#ba7567":"#d68b6d",-18,y,18,y,13,-97,-13,-97)
+      poly("#8d4e54",-13,-97,13,-97,14,-111,-14,-111)
+    })
+    for(const k of [-1,1])for(let i=0;i<3;i++)box("#b36660",k*116-17,4+i*38,34,34,5)
+    const glow=c.createRadialGradient(0,89,4,0,89,161)
+    glow.addColorStop(0,"#ffb740");glow.addColorStop(.6,"#d94735");glow.addColorStop(1,"#371937")
+    box(glow,-96,-96,192,208,[96,96,0,0])
+    for(let i=-3;i<=3;i++){
+      const x=i*22,y=25+19*sin(4*t+i*6.8)+8*cos(7*t-i)
+      poly("#f87840",x-24,102,x-12,55,x-5,y,x+9,50,x+17,71,x+21,102)
+      oval("#ffd574",x,80,13,31+6*cos(6*t+i),.2*sin(t*4+i))
+    }
+    for(const k of [-1,1]){
+      line("#492237",17,-75*k,102,65*k,85)
+      line("#ad4f39",6,-75*k,98,65*k,81)
+    }
+    at(0,-92,.033*sin(t*1.6),()=>{
+      for(let i=0;i<7;i++)box("#281b36",-6,i*8,12,16,6)
+      for(const k of [-1,1])line("#281b36",7,0,52,k*61,92)
+      oval("#2b1936",0,105,64,50)
+      oval("#71364b",0,125,52,27);oval("#36203b",0,115,54,29)
+      box("#2b1936",-73,81,146,18,8);box("#78445a",-63,83,126,5,3)
+      oval("#62405d",-42,116,6,14,-.4)
+    })
+  })
+  // Braids of peppers and garlic drying above the counter.
+  line("#432640",12,302,41,791,41)
+  for(const [x,end,pepper] of [[357,124,true],[442,89,false],[584,148,false],[665,113,true]]){
+    line("#c99269",4,x,38,x,end)
+    for(let i=0;i<5;i++)at(x,end-i*15,(i%2?1:-1)*.69,()=>{
+      if(pepper) {
+        oval("#d4564a",0,18,11,23);poly("#d4564a",-11,20,4,53,10,23)
+        oval("#7c865b",0,-1,9,6)
+      }else{
+        for(const k of [-1,0,1])oval(k?"#c39491":"#f0c5a3",k*7,13,9,13)
+      }
+    })
+  }
+  box("#361d4430",0,0,960,540)
+}
+
+function airship({c,box,line,oval,poly,at,gradient},t) {
+  box(gradient("#4966a6","#ffbd95",291),0,0,960,540)
+  for(let i=0;i<8;i++){
+    const x=i*119-34,y=196+35*cos(i*41)
+    poly("#8b78a1",x-146,345,x,y,x+147,345)
+    poly("#f7cad0",x-38,y+39,x,y,x+42,y+43,x+5,y+26,x-6,y+34,x-18,y+27)
+  }
+  for(let i=0;i<13;i++){
+    const x=74*i+15*sin(t*.3+i),y=280+42*cos(i*3.6)
+    oval("#f8cbcb",x,y,92,42);oval("#ffddcd",x-11,y-11,58,45)
+  }
+  // Striped balloons float beyond the rigging.
+  for(const [x,y,s,color] of [[368,149,.41,"#8870ae"],[606,81,.52,"#4d96a3"],[146,165,1,"#cb5862"]]){
+    at(x+5*cos(t*.5+x),y+7*sin(.8*t+x),0,()=>{
+      c.scale(s,s)
+      for(const k of [-1,1])line("#584264",4,k*23,76,k*15,118)
+      box("#613858",-20,111,40,26,6);box("#d58c5c",-24,107,48,11,4)
+      for(const [w,f] of [[78,color],[56,"#ffcf9e"],[27,color]]){
+        oval(f,0,-11,w,72)
+        poly(f,-w*.96,8,w*.96,8,w*.30,87,-w*.30,87)
+      }
+      box("#874768",-25,79,50,11,5)
+      oval("#ffffff43",-41,-53,18,8,-.8)
+    })
+  }
+  box("#8c5260",0,311,960,200)
+  for(let y=313;y<490;y+=47)box("#ad6c60",0,y,960,40,6)
+  for(const x of [-18,419,819]){
+    line("#5a3f58",14,x,0,x-76,317);line("#bd886a",7,x,0,x-76,317)
+  }
+  for(const [f,w] of [["#663c58",30],["#d79a62",20],["#ffcb83",6]])line(f,w,0,311,840,311)
+  for(const x of [37,344,746])box("#835565",x-12,289,24,43,5)
+  // Meshed gears along the hull.
+  for(const [x,y,r,a] of [[674,418,63,.23*t],[571,433,36,-.4*t+.13],[207,442,46,-.28*t]]){
+    at(x,y,a,()=>{
+      c.scale(r/63,r/63)
+      for(let i=0;i<12;i++)at(0,0,i*PI/6,()=>box("#704053",-8,-71,16,22,3))
+      oval("#704053",0,0,59);oval("#cb8961",0,0,53);oval("#754357",0,0,45)
+      for(let i=0;i<6;i++)at(0,0,i*PI/3,()=>line("#cb8961",9,0,0,0,46))
+      oval("#e9a967",0,0,17);oval("#704053",0,0,8)
+    })
+  }
+  box("#38225342",0,0,960,540)
+}
+
+function paintScene(c,{level,shelves,cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed,facing,balance,won,celebration,bubble}) {
+  const art=brushes(c)
+  const {poly,line,oval,box,at,star,paw}=art
+  c.lineJoin=c.lineCap="round"
+  const fridge=shelves[3]
+  const entrance=edge(fridge,-fridge.dir)
+  c.save()
+  if(fridge.l===0){c.translate(960,0);c.scale(-1,1)}
+  level.backdrop(art,t)
+  c.restore()
+  c.save()
+  c.translate(entrance,0);c.scale(fridge.dir,1);c.translate(-766,0)
+  if(fridge.l>0 && fridge.r<960){
+    // A wall-mounted icebox leaves room for the route underneath.
+    box(ink,761,109,204,90,17);box("#58b5bc",766,113,194,81,13)
+    box("#84e1ce",771,117,184,62,10);box("#c3f6d5",780,121,163,6,3)
+    box(ink,783,133,13,39,6);box(milk,786,135,7,32,4)
+    for(let x=884;x<937;x+=10)box("#348192",x,146,5,20,3)
+    at(840,151,-.2,()=>{star(0,3,18,"#368797");star(0,0,18,sun)})
+  }else{
+    // A curved enamel fridge with a magnet drawing.
+    box(ink,761,109,230,410,30);box("#58b5bc",767,112,212,400,26)
+    box("#84e1ce",775,118,207,171,21);box("#84e1ce",775,298,207,205,21)
+    box("#c3f6d5",786,122,170,7,4)
+    for(const y of [189,319]) {
+      box("#348192",789,y,19,73,9);box(ink,787,y,15,68,7);box(milk,790,y,10,62,5)
+    }
+    at(886,218,.16,()=>{
+      box("#4ba8aa",-50,-51,102,119,3);box(milk,-51,-56,102,119,3)
+      poly("#ff9867",-30,20,-29,-18,-12,-6,13,-5,30,-19,30,20,0,35)
+      for(const k of [-1,1]) {
+        oval(ink,k*13,9,3,5);line(ink,2,k*16,18,k*39,15);line(ink,2,k*16,21,k*37,26)
+      }
+      poly(coral,-5,16,5,16,0,21)
+      oval("#d2445e",0,-47,12);oval(coral,0,-51,11);oval(milk,-3,-54,3)
+    })
+    at(901,368,-.26,()=>{star(0,0,24,"#368797");star(0,-4,24,sun)})
+  }
   // The prize.
   oval("#43315f70",870,111,69,7)
   box(ink,817,71,108,39,12);box(coral,821,76,100,27,8)
@@ -425,6 +840,7 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
   box(milk,818,69,106,7,4)
   oval(ink,920,65,15,14);oval(sun,920,64,12,11);oval("#d77c45",921,64,7)
   star(817,44,11+sin(t*4)*4);star(907,26,7+sin(t*4+2)*4,sun);star(940,86,9)
+  c.restore()
   const pool=(x,y,r,shade)=>{
     const g=c.createRadialGradient(x,y,0,x,y,r)
     g.addColorStop(0,shade);g.addColorStop(1,"#ffc64e00")
@@ -433,6 +849,7 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
   // These paths are shared by each metal cutout and its enlarged shadow.
   // Their level upper contours lie directly under the paws.
   function shape(s,f,edge,w) {
+    c.scale(s.dir*level.halfWidth/61,1)
     c.beginPath()
     if(s.id==="spoon"){
       c.moveTo(-55,0);c.lineTo(37,0)
@@ -474,52 +891,11 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
     pool(x,y+11,s===active?148:117,s===active?"#ffe087d0":"#ffe49481")
     // Show the ray passing through the cutout to the same point on the wall.
     for(const k of [-1,1]){
-      const ex=x+k*54,ey=y+(k<0?8:12)
+      const ex=x+k*s.dir*(level.halfWidth-7),ey=y+(k<0?8:12)
       line("#fff3b650",1.6,lx,ly,ex,ey)
       const p=(t*.46+s.index*.27+(k>0?.5:0))%1
       if(s===active)star(mix(lx,ex,p),mix(ly,ey,p),4*sin(PI*p),milk)
     }
-  }
-  shelves.slice(0,-1).forEach(({l,r,y},i)=>{
-    const w=r-l
-    box("#38234c88",l+3,y+9,w,18,6)
-    box(ink,l-3,y-2,w+6,23,6)
-    box("#b95d64",l,y,w,17,4)
-    box("#ffad70",l,y,w,9,4)
-    box(milk,l+3,y,w-6,3,2)
-    if(!i) {
-      box("#463259",-11,y+17,w+4,90,7)
-      for(let x=0;x<144;x+=49){
-        box("#83557b",x,y+23,43,75,4)
-        oval("#dda398",x+24,y+35,4)
-      }
-    }
-  })
-  for(const s of shadows) {
-    const {x,y,from,to}=s
-    const docked=reaches(s,from)||reaches(s,to)
-    at(x,y+6,0,()=>shape(s,"#20123377","#25174226",8))
-    at(x,y,0,()=>{
-      shape(s,"#1b1437",docked?mint:s===active?milk:"#e1c1ef",4)
-      if(s.id==="spoon")line("#483361",4,28,28,39,27,48,22)
-      if(cat.ground===s)paw(-30,8,.55,mint)
-    })
-  }
-  // A moving arrow shows where the current shadow needs to go, even before boarding.
-  if(active&&!won&&!bubble){
-    const riding=cat.ground===active
-    const target=riding?active.to:active.from
-    const ready=reaches(active,target)
-    const dx=(riding?active.to.l-21:active.from.r+21)-active.x
-    const dy=target.y-active.y
-    const angle=ready?0:Math.atan2(dy,dx)
-    const x=active.x+(ready?6:0),y=active.y+(active.id==="spoon"?58:68)
-    at(x+4*cos(angle)*sin(t*5),y+4*sin(angle)*sin(t*5),angle,()=>{
-      for(const [f,w] of [[ink,12],[ready?mint:sun,6]]){
-        line(f,w,-12,0,11,0)
-        line(f,w,2,-10,12,0,2,10)
-      }
-    })
   }
   // The utensil rack stands between the moving bulb and the kitchen wall.
   box(ink,0,493,960,47);box("#db7374",0,499,960,41);box("#ffb474",0,499,960,14)
@@ -534,13 +910,35 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
     shape(s,s===active?"#fff2b5":"#badcf0",ink,11)
     line("#fffdf4",4,-51,5,-23,5)
   })
+  shelves.slice(0,-1).forEach(({l,r,y,dir},i)=>{
+    const w=r-l
+    box("#38234c88",l+3,y+9,w,18,6)
+    box(ink,l-3,y-2,w+6,23,6)
+    box("#b95d64",l,y,w,17,4)
+    box("#ffad70",l,y,w,9,4)
+    box(milk,l+3,y,w-6,3,2)
+    if(i && dir!==shelves[i-1].dir){
+      for(const offset of [-12,0,12]){
+        const x=(l+r)/2+offset
+        line("#6e354c",3,x-dir*3,y+5,x+dir*3,y+9,x-dir*3,y+14)
+      }
+    }
+    if(!i) {
+      box("#463259",l+4,y+17,w-8,476-y,7)
+      const door=(w-17)/3
+      for(let i=0;i<3;i++){
+        box("#83557b",l+11+i*door,y+23,door-5,470-y,4)
+        oval("#dda398",l+9+(i+.5)*door,y+35,4)
+      }
+    }
+  })
   // The bulb is the source of the three rays. Moving it down raises all the shadows.
-  const base=524
-  oval(ink,458,base,49,11);oval(coral,458,base-4,43,8)
-  for(const [f,w] of [[ink,16],["#f98366",8]])line(f,w,458,base-5,400,504,lx,ly+24)
-  oval(ink,400,504,10);oval(sun,400,504,5)
+  const base=524, foot=level.lampX-27, hinge=foot-58
+  oval(ink,foot,base,49,11);oval(coral,foot,base-4,43,8)
+  for(const [f,w] of [[ink,16],["#f98366",8]])line(f,w,foot,base-5,hinge,504,lx,ly+24)
+  oval(ink,hinge,504,10);oval(sun,hinge,504,5)
   pool(lx,ly,54,"#ffdc69c9")
-  at(lx,ly,clamp((480-lx)/108-.22,-.25,.36),()=>{
+  at(lx,ly,clamp((foot+22-lx)/108-.22,-.25,.36),()=>{
     c.scale(.91,.91)
     oval(milk,0,0,16)
     poly(ink,-34,0,34,0,21,31,13,36,-13,36,-21,31)
@@ -548,6 +946,76 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
     box(ink,-36,-5,72,11,6);box("#ff9477",-33,-3,66,6,3)
     for (const k of [-1,1]) {oval(milk,k*9,16,7,9);oval(ink,k*9+1,14,3.5,5)}
   })
+  // Steam rises from the vent. The kettle shows the same signal even when
+  // the cat is still a shelf away, so the lamp player can call the jump.
+  for(const s of shadows)if(s.kettle){
+    const {x,y}=s.kettle
+    const state=heat(level,s.index,t)
+    const clear=state==="clear", hot=state==="steam"
+    at(x,y,0,()=>{
+      if(hot){
+        const plume=c.createLinearGradient(0,0,0,-175)
+        plume.addColorStop(0,"#fff7d2f0");plume.addColorStop(1,"#ffe1dc50")
+        poly(plume,-7,0,-17,-175,17,-175,7,0)
+        for(let i=0;i<10;i++){
+          const p=(i/10+t*1.5)%1
+          oval("#fffbedaf",sin(p*16+i)*9,-p*175,8+11*p,14)
+        }
+      }
+      line(ink,11,20,16,37,12,35,33,18,36)
+      line("#fd8f66",4,20,16,37,12,35,33,18,36)
+      box(ink,-30,47,60,9,4)
+      box(ink,-26,6,52,44,16);box("#ef6154",-22,10,44,36,13)
+      box(ink,-15,-3,30,13,6);box(milk,-11,1,22,4,2)
+      oval(ink,0,28,17)
+      oval(clear?mint:hot?coral:sun,0,28,13)
+      if(clear)line(ink,4,-6,28,-1,33,7,23)
+      else {
+        line(ink,4,0,21,0,28);oval(ink,0,35,2)
+        if(!hot)for(const k of [-1,1])line(sun,4,16*k,-7,23*k,-15+sin(t*22)*3)
+      }
+    })
+  }
+  for(const s of shadows) {
+    const {x,y,from,to}=s
+    const docked=reaches(s,from)||reaches(s,to)
+    const rim=docked?mint:ready(s)?sun:s===active?milk:"#e1c1ef"
+    // The returning lift passes behind the fish at a turn.
+    c.save()
+    if(active && s.index===active.index+1 && s.dir!==active.dir){
+      c.globalAlpha=1-.8*clamp((from.y-y)/level.travel,0,1)
+    }
+    at(x,y+6,0,()=>shape(s,"#20123377","#25174226",8))
+    at(x,y,0,()=>{
+      shape(s,"#1b1437",rim,4)
+      if(s.id==="spoon")line("#483361",4,28,28,39,27,48,22)
+      if(cat.ground===s)paw(-30,8,.55,mint)
+    })
+    c.restore()
+  }
+  // A moving arrow shows where the current shadow needs to go, even before boarding.
+  if(active&&!won&&!bubble){
+    const riding=cat.ground===active
+    const aligned=riding?ready(active):reaches(active,active.from)
+    const target=riding?active.lift:active.dock
+    const angle=aligned?(active.dir>0?0:PI):Math.atan2(target.y-active.y,target.x-active.x)
+    const y=active.y+(active.id==="spoon"?58:68)
+    if(riding && aligned && active.jump && active.dir*(cat.x-lip(active,active.dir))>=-3){
+      const wait=active.kettle && heat(level,active.index,t)!=="clear"
+      at(active.x,y,0,()=>{
+        box(ink,-43,-17,86,34,17)
+        c.textAlign="center";c.font="900 21px system-ui"
+        c.fillStyle=wait?sun:mint;c.fillText(wait?"Wait":"Jump!",0,7)
+      })
+    } else if(cat.ground) {
+      at(active.x+4*cos(angle)*sin(t*5),y+4*sin(angle)*sin(t*5),angle,()=>{
+        for(const [f,w] of [[ink,12],[aligned?mint:sun,6]]){
+          line(f,w,-12,0,11,0)
+          line(f,w,2,-10,12,0,2,10)
+        }
+      })
+    }
+  }
   function fish(x,y,size,col) {
     at(x,y,0,()=>{
       c.scale(size,size)
@@ -562,9 +1030,14 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
       }
     })
   }
-  box(ink,22,15,155,48,24)
+  c.font="850 23px system-ui"
+  const titleWidth=c.measureText(level.name).width
+  const hud=fridge.dir>0?22:960-22-270-titleWidth
+  box(ink,hud,15,270+titleWidth,48,24)
+  c.fillStyle=sun;c.fillText((levels.indexOf(level)+1)+" / "+levels.length,hud+20,47)
+  c.fillStyle=milk;c.fillText(level.name,hud+92,47)
   for(const f of treats) {
-    fish(56+f.i*44,39,.81,f.taken?sun:"#645686")
+    fish(hud+149+titleWidth+f.i*44,39,.81,f.taken?sun:"#645686")
     if(f.taken)continue
     const y=f.y+3*sin(t*3+f.i)
     pool(f.x,y,38,"#ffc34875")
@@ -648,7 +1121,7 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
       at(x,y,i+8*p,()=>box([coral,sun,mint,milk][i%4],-3,-7,6,14,2))
     }
     const y=43+3*sin(t*6)
-    for(const [f,r] of [[ink,1.2],[coral,1]])at(797,y,-.28,()=>{
+    for(const [f,r] of [[ink,1.2],[coral,1]])at(entrance+fridge.dir*31,y,-.28*fridge.dir,()=>{
       c.scale(r,r)
       oval(f,-6,-4,8);oval(f,6,-4,8)
       poly(f,-13,0,13,0,0,14)
@@ -662,15 +1135,45 @@ function paintScene(c,{cat,lamp,t,shadows,checkpoint,treats,bursts,stride,landed
 
 const $=q=>document.querySelector(q)
 const view=$("canvas"), c=view.getContext("2d")
-let phase="play", enabled=true, audio, game=round(sfx)
+const picker=$("#levels")
+levels.forEach((level,i)=>picker.add(new Option((i+1)+" · "+level.name,i)))
+let phase="play", enabled=true, audio, levelIndex=0, game
 function unlock(){
   if(!enabled||!window.AudioContext)return
   audio ||= new AudioContext()
   if(audio.state==="suspended")audio.resume().catch(()=>{})
 }
-// Short glides for paw landings, the spring and the lamp.
-function sfx(kind){
+// A brief rush of air under a whistle, a little higher for each shelf.
+let steamNoise
+function whistle(index){
+  const t=audio.currentTime, pitch=840+index*125
+  if(!steamNoise){
+    steamNoise=audio.createBuffer(1,Math.ceil(audio.sampleRate*.5),audio.sampleRate)
+    const samples=steamNoise.getChannelData(0)
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+  }
+  const hiss=audio.createBufferSource(),filter=audio.createBiquadFilter()
+  hiss.buffer=steamNoise
+  filter.type="bandpass"
+  filter.frequency.setValueAtTime(2700,t)
+  filter.frequency.exponentialRampToValueAtTime(1250,t+.48)
+  hiss.connect(filter)
+  const tone=audio.createOscillator()
+  tone.frequency.setValueAtTime(pitch*.72,t)
+  tone.frequency.exponentialRampToValueAtTime(pitch,t+.1)
+  tone.frequency.exponentialRampToValueAtTime(pitch*.93,t+.37)
+  for(const [node,volume,attack,length] of [[filter,.105,.024,.49],[tone,.028,.095,.37]]){
+    const gain=audio.createGain()
+    gain.gain.setValueAtTime(0,t)
+    gain.gain.linearRampToValueAtTime(volume,t+attack)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+length)
+    node.connect(gain).connect(audio.destination)
+  }
+  hiss.start(t);tone.start(t);tone.stop(t+.38)
+}
+function sfx(kind,index){
   if(!enabled || audio?.state!=="running")return
+  if(kind==="steam")return whistle(index)
   const [start,end,len,level=.07]=({
     snap:[1270,230,.074],pop:[420,1030,.14],bounce:[155,480,.145],
     bubble:[232,715,.34,.052],land:[145,67,.079,.036],spring:[122,872,.26],win:[238,1380,.36],treat:[820,1820,.136,.053]
@@ -717,27 +1220,44 @@ function paint(){
   knob.style.transform="translate("+clamp(x,-1,1)*14+"px,"+clamp(y,-1,1)*14+"px)"
 }
 let last
+picker.onchange=()=>{
+  $("#resume").textContent=picker.selectedIndex===levelIndex?"Resume":"Play level "+(picker.selectedIndex+1)
+}
 function setPhase(next){
   phase=next;last=undefined
   held.clear();point=drag=stickId=null;view.classList.remove("dragging");stick={x:0,y:0};tap=false;remaining=0
   const won=phase==="won", paused=phase==="paused"
   $("#cover").hidden=phase==="play"
   $("#cover").classList.toggle("finish",won)
-  $("#message").textContent=won?"Sardine bandits!":"Time out"
-  $("#resume").textContent=won?"Play again":"Resume"
+  picker.hidden=!paused
   $("#pause").disabled=won
   $("#pause").setAttribute("aria-label",paused?"Resume":"Pause")
   $("#pause").title=paused?"Resume (P)":"Pause (P)"
   $("#result").hidden=!won
+  if(paused){
+    picker.selectedIndex=levelIndex
+    $("#message").textContent="Time out"
+    $("#resume").textContent="Resume"
+  }
   if(won){
-    const fish=game.inspect().treats.filter(Boolean).length
-    $("#result").textContent=fish+" of 3 gold fish caught"
+    const next=levels[levelIndex+1]
+    $("#message").textContent=next?"Sardine bandits!":"Sardine champions!"
+    $("#resume").textContent=next?"Next · "+next.name:"Play again"
+    const fish=game.inspect().treats
+    $("#result").textContent=fish.filter(Boolean).length+" of "+fish.length+" gold fish caught"
     sfx("win")
   }
   if(won||paused)$("#resume").focus({preventScroll:true})
   paint()
 }
-function restart(){game=round(sfx);setPhase("play")}
+function start(index){
+  levelIndex=index
+  const level=levels[index]
+  game=round(level,sfx)
+  $("#goal").textContent=level.hint
+  setPhase("play")
+}
+function restart(){start(levelIndex)}
 function pause(){if(phase!=="won")setPhase(phase==="play"?"paused":"play")}
 $("#sound").onclick=()=>{
   enabled=!enabled;$("#sound").setAttribute("aria-pressed",enabled)
@@ -745,7 +1265,11 @@ $("#sound").onclick=()=>{
 }
 $("#pause").onclick=pause
 $("#restart").onclick=restart
-$("#resume").onclick=()=>phase==="won"?restart():pause()
+$("#resume").onclick=()=>{
+  if(phase==="won")start((levelIndex+1)%levels.length)
+  else if(picker.selectedIndex!==levelIndex)start(picker.selectedIndex)
+  else pause()
+}
 const keymap={
   KeyA:"left",KeyD:"right",KeyW:"up",KeyS:"down",KeyF:"jump",Space:"jump",
   ArrowUp:"aimUp",ArrowLeft:"aimLeft",ArrowRight:"aimRight",ArrowDown:"aimDown"
@@ -753,6 +1277,7 @@ const keymap={
 window.addEventListener("keydown",e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
   const k=e.code
+  if(e.target===picker && k!=="KeyP")return
   if(!keymap[k]&&!["KeyP","KeyR","Escape"].includes(k))return
   if(k==="Space"&&e.target.matches("button:focus-visible"))return
   e.preventDefault()
@@ -808,7 +1333,8 @@ function dragShadow(e){
   const dx=(e.clientX-drag.x)*960/r.width*drag.gain,dy=(e.clientY-drag.y)*540/r.height*drag.gain
   drag.x=e.clientX;drag.y=e.clientY
   const start=point||game.inspect().slide
-  point={x:clamp(start.x+dx,0,travel),y:clamp(start.y+dy,-travel,0)}
+  const {travel,reach}=levels[levelIndex]
+  point={x:clamp(start.x+dx,0,reach),y:clamp(start.y+dy,-travel,0)}
 }
 bind(view,e=>{
   if(drag)return false
@@ -838,7 +1364,7 @@ function animate(now){
   }
   last=now;requestAnimationFrame(animate)
 }
-paint();requestAnimationFrame(animate)
+start(0);requestAnimationFrame(animate)
 
 </script>
 </html>
