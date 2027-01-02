@@ -11,6 +11,8 @@ import {
   FIRE_RATE,
   MAX_HP,
   MAX_LIVES,
+  BONUS_LIFE_SECONDS,
+  TICKS_PER_SECOND,
   COYOTE_TIME,
   JUMP_BUFFER,
   STEP,
@@ -21,6 +23,7 @@ import {
   FLAME_RATE,
   FLAME_SPEED,
   FLAME_LIFE,
+  FLAME_DRAG,
   MISSILE_SPEED,
   MISSILE_BLAST_RADIUS,
   MISSILE_BOSS_DAMAGE,
@@ -54,6 +57,7 @@ export interface Progress {
   score: number;
   kills: number;
   lives: number;
+  bonusLifeTicks: number;
   doubleJump: boolean;
 }
 export type Weapon = 'rifle' | 'flamethrower' | 'missile';
@@ -172,7 +176,7 @@ function acceleration(vx: number, axis: number, onIce: boolean) {
 }
 
 export function newRun(level = 0): Progress {
-  return { level, score: 0, kills: 0, lives: MAX_LIVES, doubleJump: level > 0 };
+  return { level, score: 0, kills: 0, lives: MAX_LIVES, bonusLifeTicks: 0, doubleJump: level > 0 };
 }
 
 // One fixed simulation tick. Timers, physics, enemy patterns and animation all
@@ -289,6 +293,10 @@ export class Run {
   // A standalone room occupies the arena screen with no approach or boss gate.
   get sectorWidth() {
     return this.layout.bossArenaX || GAME_W;
+  }
+
+  get lives() {
+    return this.progress.lives + (this.progress.bonusLifeTicks > 0 ? 1 : 0);
   }
 
   private burst(pos: Point, color: string, count = 9) {
@@ -546,6 +554,7 @@ export class Run {
   private tickPlayerTimers() {
     const p = this.player;
     const hadSpread = p.spread > 0;
+    if (this.progress.bonusLifeTicks > 0) this.progress.bonusLifeTicks--;
     p.shield = tick(p.shield);
     p.chill = tick(p.chill);
     p.reload = tick(p.reload);
@@ -642,7 +651,9 @@ export class Run {
         this.trappedBy = null;
       }
       this.sounds.push('death');
-      this.phase = --this.progress.lives === 0 ? { type: 'lost' } : { type: 'respawning', remaining: 900 };
+      if (this.progress.bonusLifeTicks > 0) this.progress.bonusLifeTicks = 0;
+      else this.progress.lives--;
+      this.phase = this.progress.lives === 0 ? { type: 'lost' } : { type: 'respawning', remaining: 900 };
       this.shots = [];
       this.icicles = nextWave();
       return;
@@ -726,6 +737,9 @@ export class Run {
       if (item.type === 'double_jump') {
         this.progress.doubleJump = p.airJump = true;
         this.caption(p, 'DOUBLE JUMP', '#75ffeb');
+      } else if (item.type === 'bonus_life') {
+        this.progress.bonusLifeTicks = BONUS_LIFE_SECONDS * TICKS_PER_SECOND;
+        this.caption(p, '+1 LIFE ' + BONUS_LIFE_SECONDS + 'S');
       } else if (item.type !== 'repair') {
         this.equip(item.type);
         if (item.type === 'spread') this.caption(p, 'TRIPLE SHOT');
@@ -806,7 +820,8 @@ export class Run {
     }
 
     if (p.weapon === 'flamethrower' && p.flameFuel > 0) {
-      const wave = Math.sin(this.time * 0.045) * 0.14;
+      // Keep the stream low enough to catch buried plants six tiles away.
+      const wave = Math.sin(this.time * 0.045) * 0.07;
       this.shoot(muzzle, angle + wave, FLAME_SPEED, 'flame', FLAME_LIFE);
       p.flameFuel = Math.max(0, p.flameFuel - FLAME_COST);
       p.reload = FLAME_RATE;
@@ -1135,8 +1150,8 @@ export class Run {
     if (s.kind === 'flame') {
       s.life = (s.life ?? 0) - STEP;
       if (s.life <= 0) return false;
-      s.vx *= 0.96;
-      s.vy = s.vy * 0.96 - 60 * dt;
+      s.vx *= FLAME_DRAG;
+      s.vy = s.vy * FLAME_DRAG - 60 * dt;
     } else if (s.kind === 'missile') {
       s.life = (s.life ?? 0) - STEP;
       if (s.life <= 0) return false;
@@ -1195,15 +1210,19 @@ export class Run {
     }
 
     if (s.kind === 'flame') {
+      const weakToFire = b
+        ? b.type === 'overlord' || b.type === 'maw'
+        : this.theme.hazard === 'icicles' || this.theme.hazard === 'plants';
+      const damage = weakToFire ? 2 : 1;
       if (b && b.hp > 0 && near(b, s, b.rx + 12, b.ry + 8)) {
-        if (!this.flameBossTick && this.hitBoss(b, s, 1, 55)) this.flameBossTick = 110;
+        if (!this.flameBossTick && this.hitBoss(b, s, damage, 55)) this.flameBossTick = 110;
         this.burst(s, '#ff9138', 3);
         return false;
       }
       for (const e of this.enemies) {
         if (e.hp > 0 && !s.hit!.has(e) && touches(e, s, 11, 9)) {
           s.hit!.add(e);
-          this.hitEnemy(e, false);
+          this.hitEnemy(e, false, damage);
         }
       }
       for (const pl of this.plants) {
@@ -1215,7 +1234,7 @@ export class Run {
             pl.state = 'emerging';
             pl.timer = PLANT_EMERGE_TIME;
           }
-          this.hitPlant(pl, 1, false);
+          this.hitPlant(pl, damage, false);
         }
       }
       return true;

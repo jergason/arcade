@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DASH_COOLDOWN,
   FLAME_COST,
+  FLAME_LIFE,
   FLAME_MAX_FUEL,
   FLOOR,
   FRAGILE_BREAK_TIME,
@@ -17,6 +18,7 @@ import {
   PLANT_TRIGGER_RADIUS,
   PLAYER_SPEED,
   STEP,
+  TICKS_PER_SECOND,
   TILE,
   feel,
 } from '../constants';
@@ -31,6 +33,12 @@ function advance(run: Run, frames: number, input: Partial<Input> = {}) {
   for (let i = 0; i < frames; i++) run.step({ ...idle, ...input });
 }
 const fresh = (level = 0) => new Run(newRun(level), randomSequence(93));
+
+function fireOneFlame(run: Run) {
+  run.equip('flamethrower');
+  advance(run, 1, { shoot: true });
+  advance(run, Math.ceil(FLAME_LIFE / STEP));
+}
 
 describe('movement', () => {
   it('uses the newest held direction and falls back on release, including mixed controls', () => {
@@ -233,6 +241,45 @@ describe('input timing', () => {
 });
 
 describe('combat and recovery', () => {
+  function collectHeart(run: Run) {
+    run.items = [{ type: 'bonus_life', x: run.player.x, y: run.player.y }];
+    advance(run, 1);
+    expect(run.items).toHaveLength(0);
+    expect(run.lives).toBe(run.progress.lives + 1);
+  }
+
+  it('expires only the extra life after ten seconds of play, even across sectors', () => {
+    const run = fresh();
+    collectHeart(run);
+    advance(run, 2 * TICKS_PER_SECOND);
+    const next = new Run({ ...run.progress, level: 1 }, randomSequence(93));
+    advance(next, 8 * TICKS_PER_SECOND - 1);
+    expect(next.lives).toBe(MAX_LIVES + 1);
+    advance(next, 1);
+    expect(next.lives).toBe(MAX_LIVES);
+    expect(next.player.hp).toBe(MAX_HP);
+  });
+
+  it('spends a bonus life only on death and preserves the last regular life', () => {
+    const run = fresh();
+    run.progress.lives = 1;
+    collectHeart(run);
+    run.player.hp = 2;
+    run.player.y = GAME_H + 20;
+    advance(run, 1);
+    expect(run.player.hp).toBe(1);
+    expect(run.lives).toBe(2);
+
+    run.player.y = GAME_H + 20;
+    advance(run, 1);
+    expect(run.phase.type).toBe('respawning');
+    expect(run.progress).toMatchObject({ lives: 1, bonusLifeTicks: 0 });
+    advance(run, 600);
+    expect(run.phase.type).toBe('playing');
+    expect(run.lives).toBe(1);
+    expect(run.player.hp).toBe(MAX_HP);
+  });
+
   it('charges through an enemy, cancels its damage, and refunds the cooldown', () => {
     const run = fresh();
     run.player.x = run.enemies.find((e) => e.type === 'grunt')!.x - 75;
@@ -493,7 +540,7 @@ describe('boss encounters', () => {
     (weapon) => {
       const run = fresh(4);
       const b = run.practiceBoss();
-      if (weapon === 'flamethrower') run.player.x = b.x - 130;
+      if (weapon === 'flamethrower') run.player.x = b.x - 6 * TILE;
       const equip = () => {
         if (weapon === 'pistol') run.lamp = true;
         else if (weapon !== 'rifle') run.equip(weapon);
@@ -584,6 +631,15 @@ describe('Xeno Jungle alien plants', () => {
     expect(plant.state).toBe('retreating');
   });
 
+  it.each([-1, 1])('burns a buried plant for two damage at six tiles facing %i', (facing) => {
+    const { run, plant } = jungleSetup();
+    run.player.x = 8 * TILE;
+    run.player.facing = facing;
+    plant.x = run.player.x + facing * 6 * TILE;
+    fireOneFlame(run);
+    expect(plant.hp).toBe(1);
+  });
+
   it('emerges on approach, eats and damages the player, chews if trapped, and breaks out on mash', () => {
     const { run, plant } = jungleSetup();
     expect(plant.state).toBe('burrowed');
@@ -633,6 +689,33 @@ describe('Xeno Jungle alien plants', () => {
 });
 
 describe('flamethrower and missile launcher', () => {
+  it.each([
+    [0, 1],
+    [2, 2],
+    [3, 2],
+  ])('hits a shooter six tiles away in level %i for %i damage per flame', (level, damage) => {
+    const run = fresh(level);
+    const shooter = run.enemies.find((e) => e.type === 'shooter')!;
+    shooter.x = run.player.x + 6 * TILE;
+    shooter.y = FLOOR - 15;
+    run.enemies = [shooter];
+    const hp = shooter.hp;
+    fireOneFlame(run);
+    expect(shooter.hp).toBe(hp - damage);
+  });
+
+  it.each([
+    ['mech', 1],
+    ['overlord', 2],
+    ['maw', 2],
+  ] as const)('hits %s for %i damage per flame', (type, damage) => {
+    const run = fresh();
+    const boss = run.practiceBoss(type);
+    run.player.x = boss.x - 6 * TILE;
+    fireOneFlame(run);
+    expect(boss.hp).toBe(BOSS_HP[type] - damage);
+  });
+
   it('uses fuel rather than time for the flamethrower and reverts when empty', () => {
     const run = fresh(3);
     run.enemies = [];

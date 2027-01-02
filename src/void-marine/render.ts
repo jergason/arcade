@@ -11,10 +11,11 @@ import {
   PLANT_BREAKOUT_HITS,
   PLANT_EMERGE_TIME,
   PLANT_RETREAT_TIME,
+  TICKS_PER_SECOND,
   TILE,
 } from './constants';
 import { BOSS_HP, BOSS_NAMES, LEVELS } from './levels';
-import { ENEMY_STATS, isMiniBoss } from './levelgen';
+import { ENEMY_STATS, isMiniBoss, type Loot } from './levelgen';
 import { mineLighting, mineScenery } from './mine';
 import { drawFissure, drawTitan } from './titan';
 import { clamp } from './boss';
@@ -28,6 +29,14 @@ const ink = '#100e29',
   gold = '#ffce60',
   mint = '#69ffed',
   white = '#faf3ff';
+const pickupLabels: Record<Exclude<Loot, 'crystal'>, [string, string]> = {
+  bonus_life: ['+1 LIFE', gold],
+  double_jump: ['JUMP X2', mint],
+  repair: ['REPAIR', gold],
+  flamethrower: ['FLAME', '#ff9b4a'],
+  missile: ['MISSILE', '#ff706b'],
+  spread: ['TRIPLE', gold],
+};
 const metal = [
   ['#18204a', '#39396b', '#615590', '#afa5dc', '#69f1ed'],
   ['#2d1635', '#662745', '#a54644', '#ed9156', '#ffd76b'],
@@ -155,10 +164,13 @@ function hud(c: Paint, run: Run) {
     rect(c, active ? '#ed415c' : '#393252', 44 + 19 * i, 20, 16, 14);
     rect(c, active ? '#ff8584' : '#554667', 44 + 19 * i, 20, 16, 4);
   }
-  print(c, 'X' + progress.lives, 149, 20, white, 2);
+  const seconds = Math.ceil(progress.bonusLifeTicks / TICKS_PER_SECOND);
+  print(c, 'X' + run.lives, 149, 20, seconds ? gold : white, 2);
+  if (seconds) print(c, seconds + 'S', 160, 38, gold, 2, 'center');
+  const dashWidth = seconds ? 78 : 123;
   print(c, 'DASH', 24, 41, p.cooldown ? '#a4a2c4' : mint, 1);
-  rect(c, '#383360', 56, 41, 123, 7);
-  rect(c, p.cooldown ? '#8181b5' : mint, 56, 41, 123 * (1 - p.cooldown / DASH_COOLDOWN), 7);
+  rect(c, '#383360', 56, 41, dashWidth, 7);
+  rect(c, p.cooldown ? '#8181b5' : mint, 56, 41, dashWidth * (1 - p.cooldown / DASH_COOLDOWN), 7);
 
   const bar = b ? b.hp / BOSS_HP[b.type] : run.player.x / run.sectorWidth;
   const mines = run.theme.hazard === 'darkness';
@@ -394,24 +406,7 @@ export function renderer(run: Run, { menus = true } = {}) {
       if (item.x < camera - 20 || item.x > camera + 820) continue;
       const y = item.y + Math.sin(t * 0.005 + item.x * 0.02) * 4;
       if (item.type !== 'crystal') {
-        const label =
-          item.type === 'double_jump'
-            ? 'JUMP X2'
-            : item.type === 'repair'
-              ? 'REPAIR'
-              : item.type === 'flamethrower'
-                ? 'FLAME'
-                : item.type === 'missile'
-                  ? 'MISSILE'
-                  : 'TRIPLE';
-        const color =
-          item.type === 'double_jump'
-            ? mint
-            : item.type === 'flamethrower'
-              ? '#ff9b4a'
-              : item.type === 'missile'
-                ? '#ff706b'
-                : gold;
+        const [label, color] = pickupLabels[item.type];
         const center = clamp(item.x, camera + 49, camera + GAME_W - 49);
         rect(c, ink, center - 48, y - 43, 96, 22);
         print(c, label, center, y - 39, color, 2, 'center');

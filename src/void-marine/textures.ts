@@ -369,6 +369,19 @@ const bosses: Record<BossType, string[]> = {
 
 const loot: Record<Loot, string[]> = {
   crystal: ['   ##', '  #wy#', ' #wyyy#', '#wyyyyo#', '#yyyyoo#', ' #yooo#', '  #or#', '   ##'],
+  bonus_life: [
+    '  #######',
+    ' #wyyyyyy#',
+    '#y#######y#',
+    '#y#pp#pp#y#',
+    '#yRpRRRRRy#',
+    '#yRRRRRRry#',
+    '#y#RRRRr#y#',
+    '#y##RRr##y#',
+    '#o###r###o#',
+    ' #ooooooo#',
+    '  #######',
+  ],
   spread: [
     '  #######',
     ' #yyyyyyy#',

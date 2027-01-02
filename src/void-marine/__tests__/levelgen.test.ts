@@ -111,6 +111,17 @@ describe('generateLevel', () => {
     expect(types.has('missile')).toBe(true);
   });
 
+  it('gives each sector a 10% chance of a single bonus life on solid ground', () => {
+    for (const level of LEVELS.keys()) {
+      const rare = generateLevel(level, true, () => 0.099);
+      const hearts = rare.loot.filter((item) => item.type === 'bonus_life');
+      expect(hearts).toHaveLength(1);
+      expect(rare.tiles).toContainEqual({ type: 'ground', x: Math.floor(hearts[0].x / TILE), y: 12 });
+      const normal = generateLevel(level, true, () => 0.1);
+      expect(normal.loot.some((item) => item.type === 'bonus_life')).toBe(false);
+    }
+  });
+
   it('places double_jump powerup on level 0 when player lacks it', () => {
     const data = generateLevel(0, false);
     expect(data.powerups.length).toBe(1);

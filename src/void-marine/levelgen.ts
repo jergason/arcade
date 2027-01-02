@@ -1,4 +1,4 @@
-import { FLOOR, GAME_W, TILE } from './constants';
+import { BONUS_LIFE_CHANCE, FLOOR, GAME_W, TILE } from './constants';
 import { LEVELS, MINI_BOSSES, type MiniBossType } from './levels';
 
 export type TileType = 'ground' | 'platform' | 'fragile' | 'arena_wall';
@@ -10,7 +10,7 @@ export const ENEMY_STATS = {
 } as const;
 export type EnemyType = keyof typeof ENEMY_STATS;
 export const isMiniBoss = (type: EnemyType): type is MiniBossType => type in MINI_BOSSES;
-export type Loot = 'crystal' | 'spread' | 'flamethrower' | 'missile' | 'repair' | 'double_jump';
+export type Loot = 'crystal' | 'spread' | 'flamethrower' | 'missile' | 'repair' | 'double_jump' | 'bonus_life';
 export interface Point {
   x: number;
   y: number;
@@ -87,10 +87,12 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
     return (['spread', 'flamethrower', 'missile'] as const)[(section + levelIdx) % 3];
   };
 
-  for (let start = 0; start + 20 <= width; start += 20) {
-    const section = start / 20;
+  const sectionWidth = 20;
+  const sections = Math.floor(width / sectionWidth);
+  for (let section = 0; section < sections; section++) {
+    const start = section * sectionWidth;
     const first = section === 0;
-    const last = start + 40 > width;
+    const last = section === sections - 1;
     if (section > 0 && section % 2 === 0) data.checkpoints.push(center(start + 3));
 
     if (mines && first) {
@@ -193,7 +195,7 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
       !gaps.has(tx + 1) &&
       data.checkpoints.every((cp) => Math.abs(center(tx) - cp) > 3 * TILE) &&
       data.plants.every((p) => Math.abs(center(tx) - p.x) >= 5 * TILE);
-    for (let start = 0; start + 20 <= width; start += 20) {
+    for (let start = 0; start + sectionWidth <= width; start += sectionWidth) {
       const picks = [start + 8 + roll(3), start + 13 + roll(3)];
       for (const tx of picks) {
         if (canRoot(tx)) data.plants.push({ x: center(tx), y: FLOOR });
@@ -203,6 +205,12 @@ export function generateLevel(levelIdx: number, hasDoubleJump: boolean, random =
 
   if (level.powerupX !== null && !hasDoubleJump) {
     data.powerups.push({ type: 'double_jump', x: center(level.powerupX), y: FLOOR - 20 });
+  }
+
+  // Roll once per sector, on the clear runway at the start of a later section.
+  if (sections > 1 && random() < BONUS_LIFE_CHANCE) {
+    const section = 1 + roll(sections - 1);
+    item('bonus_life', section * sectionWidth + 1, 12);
   }
 
   for (let x = 0; x < width + GAME_W / TILE; x++) {

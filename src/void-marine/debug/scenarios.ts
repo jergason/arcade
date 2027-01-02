@@ -1,4 +1,4 @@
-import { FLOOR, GAME_W, TILE } from '../constants';
+import { BONUS_LIFE_SECONDS, FLOOR, GAME_W, TILE } from '../constants';
 import { miniBossAt, type EnemyDef, type LevelData, type TileDef } from '../levelgen';
 import { BOSS_NAMES, LEVELS, type LevelDef } from '../levels';
 import { randomSequence } from '../pixels';
@@ -61,13 +61,13 @@ export const rooms = [
   },
   {
     id: 'pickups',
-    name: 'Weapon swaps',
+    name: 'Pickup run',
     level: 0,
-    hint: 'Spend some fuel, pick up the missile and fire it. Check which weapon comes back.',
+    hint: `Spend some fuel, then fire the missile to switch back. Grab the heart for an extra life that lasts ${BONUS_LIFE_SECONDS} seconds.`,
     layout: () => ({
-      loot: (['flamethrower', 'missile', 'spread'] as const).map((type, i) => ({
+      loot: (['flamethrower', 'missile', 'spread', 'bonus_life'] as const).map((type, i) => ({
         type,
-        x: 216 + i * 190,
+        x: 160 + i * 176,
         y: FLOOR - 24,
       })),
     }),
